@@ -164,3 +164,10 @@ create policy "resources upload" on storage.objects for insert to authenticated
   with check (bucket_id = 'resources' and public.is_teacher());
 create policy "resources remove" on storage.objects for delete to authenticated
   using (bucket_id = 'resources' and public.is_teacher());
+
+-- ---------------------------------------------------- table permissions
+-- New Supabase projects do not give these automatically. Row level security (above) still decides which rows.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+revoke all on public.teacher_emails from anon, authenticated;
