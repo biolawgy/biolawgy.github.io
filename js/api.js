@@ -46,6 +46,9 @@
           { id: uid(), class_id: c.id, day: 3, start_time: "10:40", end_time: "12:00", room: "Lab 2", note: "Practical" },
           { id: uid(), class_id: c.id, day: 5, start_time: "13:30", end_time: "14:50", room: "Room 305", note: "" }
         ],
+        deadlines: [
+          { id: uid(), class_id: c.id, title: "Unit 4 past-paper worksheet", details: "Paper 2 questions 1–6. Hand in on paper.", due_at: new Date(Date.now() + 3 * 864e5).toISOString(), created_at: now() }
+        ],
         resources: [
           { id: uid(), class_id: c.id, title: "Unit 4 slides", topic: "4 Cell membranes and transport", kind: "link", url: "https://example.com/unit4.pptx", created_at: at(2, 10) },
           { id: uid(), class_id: c.id, title: "Unit 3 enzyme practice questions", topic: "3 Enzymes", kind: "link", url: "https://example.com/unit3.pdf", created_at: at(9, 10) }
@@ -133,7 +136,11 @@
         db.resources.push({ id: uid(), class_id: cid, title, topic, kind, url: link, file_name: file ? file.name : null, created_at: now() });
         save();
       },
-      async deleteResource(cid, id) { mustTeach(cid); db.resources = db.resources.filter(r => r.id !== id); save(); }
+      async deleteResource(cid, id) { mustTeach(cid); db.resources = db.resources.filter(r => r.id !== id); save(); },
+
+      async listDeadlines(cid) { return (db.deadlines ||= []).filter(d => d.class_id === cid).sort((a, b) => a.due_at.localeCompare(b.due_at)); },
+      async addDeadline(cid, { title, details, due_at }) { mustTeach(cid); (db.deadlines ||= []).push({ id: uid(), class_id: cid, title, details, due_at, created_at: now() }); save(); },
+      async deleteDeadline(cid, id) { mustTeach(cid); db.deadlines = (db.deadlines || []).filter(d => d.id !== id); save(); }
     };
   }
 
@@ -211,6 +218,13 @@
         }
         ok(await sb.from("resources").insert({ class_id: cid, title, topic, kind, url: link, path, file_name: file ? file.name : null }));
       },
+      async listDeadlines(cid) {
+        const { data, error } = await sb.from("deadlines").select("*").eq("class_id", cid).order("due_at");
+        if (error) { console.warn("Deadlines table missing? Run supabase/fixes/04-deadlines.sql", error.message); return []; }
+        return data;
+      },
+      async addDeadline(cid, { title, details, due_at }) { ok(await sb.from("deadlines").insert({ class_id: cid, title, details, due_at })); },
+      async deleteDeadline(cid, id) { ok(await sb.from("deadlines").delete().eq("id", id)); },
       async deleteResource(cid, id) {
         const r = ok(await sb.from("resources").select("path").eq("id", id).single());
         if (r.path) await sb.storage.from("resources").remove([r.path]);

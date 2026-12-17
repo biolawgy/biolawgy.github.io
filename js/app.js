@@ -137,11 +137,13 @@
   }
 
   // ---- tiles: drag the corner to resize; saved per user in this browser ----
-  const DEFAULT_SIZE = { kt: [2, 1], cal: [1, 2], ann: [2, 1], dash: [2, 1], classes: [1, 1], new: [1, 1] };
-  const sizeKey = () => "biolawgy_tiles2_" + (me ? me.id : "");
+  // Grid: 12 columns wide, height in 8px steps (fine, free resizing). Sizes are [columns, rows].
+  const ROW = 8, GAP = 16;
+  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 28], classes: [4, 28], new: [4, 24], due: [4, 26] };
+  const sizeKey = () => "biolawgy_tiles3_" + (me ? me.id : "");
   const loadSizes = () => { try { return JSON.parse(localStorage.getItem(sizeKey())) || {}; } catch { return {}; } };
   function tile(id, inner, extraClass = "") {
-    const [w, h] = loadSizes()[id] || DEFAULT_SIZE[id] || [1, 1];
+    const [w, h] = loadSizes()[id] || DEFAULT_SIZE[id] || [4, 22];
     return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="grid-column:span ${w};grid-row:span ${h}">${inner}
       <span class="grip" title="Drag to resize 拖动改变大小"></span></div>`;
   }
@@ -150,13 +152,13 @@
     $app.querySelectorAll(".tile .grip").forEach(g => g.addEventListener("pointerdown", e => {
       e.preventDefault(); g.setPointerCapture(e.pointerId);
       const t = g.closest(".tile"), gs = getComputedStyle(grid);
-      const cols = gs.gridTemplateColumns.split(" ").length, gap = parseFloat(gs.columnGap) || 16;
-      const colW = (grid.clientWidth - gap * (cols - 1)) / cols, rowH = parseFloat(gs.gridAutoRows) || 170;
+      const cols = gs.gridTemplateColumns.split(" ").length, gap = parseFloat(gs.columnGap) || GAP;
+      const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
       const r0 = t.getBoundingClientRect(); t.classList.add("resizing");
-      let w = 1, h = 1;
+      let w = 4, h = 22;
       const move = ev => {
-        w = Math.max(1, Math.min(cols, Math.round((ev.clientX - r0.left + gap) / (colW + gap))));
-        h = Math.max(1, Math.min(4, Math.round((ev.clientY - r0.top + gap) / (rowH + gap))));
+        w = Math.max(2, Math.min(cols, Math.round((ev.clientX - r0.left + gap) / (colW + gap))));
+        h = Math.max(12, Math.min(150, Math.round((ev.clientY - r0.top + GAP) / ROW)));
         t.style.gridColumn = `span ${w}`; t.style.gridRow = `span ${h}`;
       };
       const up = () => {
@@ -169,20 +171,25 @@
   const clsLink = c => `<a class="cls-link" href="#/class/${esc(c.id)}">${esc(c.name)}</a>`;
 
   // ---- calendar tile: Day / Week, like Apple Calendar ----
-  function calendarHTML(slots, mode) {
+  function calendarHTML(slots, mode, dls = []) {
     const t = todayNum();
     const seg = `<div class="seg"><button class="${mode === "day" ? "on" : ""}" data-cal="day">Day 日</button><button class="${mode === "week" ? "on" : ""}" data-cal="week">Week 周</button></div>`;
     const col = c => `hsl(${[...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) * 47 % 360} 70% 60%)`;
     if (mode === "day") {
       const list = slots.filter(s => s.day === t).sort((a, b) => a.start_time.localeCompare(b.start_time));
+      const dToday = dls.filter(d => new Date(d.due_at).toDateString() === new Date().toDateString());
       return `${tileH("📅", "#ff3b30", "Calendar 日历")}${seg}
         <div class="cal-date">${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
+        ${dToday.map(d => `<div class="ev due" style="--c:#ff3b30"><div class="ev-t">Due<br><span>${new Date(d.due_at).toTimeString().slice(0, 5)}</span></div><div><b>${esc(d.title)}</b><div class="small">${clsLink(d.cls)}</div></div></div>`).join("")}
         ${list.length ? list.map(s => `<div class="ev" style="--c:${col(s.cls)}"><div class="ev-t">${esc(s.start_time)}<br><span>${esc(s.end_time)}</span></div>
           <div>${clsLink(s.cls)}<div class="small muted">${esc(s.room)}${s.note ? " · " + esc(s.note) : ""}</div></div></div>`).join("") : `<p class="muted">No lessons today. 今天没有课。</p>`}`;
     }
     const days = [1, 2, 3, 4, 5];
+    const monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (t - 1));
+    const dueOn = d => { const day = new Date(monday); day.setDate(monday.getDate() + d - 1); return dls.filter(x => new Date(x.due_at).toDateString() === day.toDateString()); };
     return `${tileH("📅", "#ff3b30", "Calendar 日历")}${seg}
       <div class="wk">${days.map(d => `<div class="wk-d ${d === t ? "today" : ""}"><div class="wk-h">${DAYS[d][0]}<span class="zh"> ${DAYS[d][1]}</span></div>
+        ${dueOn(d).map(x => `<div class="wk-ev due" style="--c:#ff3b30">⏰ <b>${esc(x.title)}</b><div class="small">${clsLink(x.cls)}</div></div>`).join("")}
         ${slots.filter(s => s.day === d).sort((a, b) => a.start_time.localeCompare(b.start_time)).map(s => `<div class="wk-ev" style="--c:${col(s.cls)}">
           <b>${esc(s.start_time)}</b> ${clsLink(s.cls)}<div class="small">${esc(s.room)}</div></div>`).join("")}</div>`).join("")}</div>`;
   }
@@ -191,7 +198,9 @@
     const classes = await API.listClasses();
     const teacher = me.role === "teacher";
     const per = await Promise.all(classes.map(async c => ({ c, slots: await API.listTimetable(c.id), ann: await API.listAnnouncements(c.id),
-      res: await API.listResources(c.id), studs: isTeacherOf(c) ? await API.listStudents(c.id) : [] })));
+      res: await API.listResources(c.id), dls: await API.listDeadlines(c.id), studs: isTeacherOf(c) ? await API.listStudents(c.id) : [] })));
+    const dls = per.flatMap(p => p.dls.map(d => ({ ...d, cls: p.c })));
+    const dueSoon = dls.filter(d => Date.parse(d.due_at) >= Date.now() && Date.parse(d.due_at) < Date.now() + 14 * 864e5).sort((a, b) => a.due_at.localeCompare(b.due_at));
     const slots = per.flatMap(p => p.slots.map(s => ({ ...s, cls: p.c })));
     const today = slots.filter(s => s.day === todayNum());
     const anns = per.flatMap(p => p.ann.map(a => ({ ...a, cls: p.c }))).sort((a, b) => (b.pinned - a.pinned) || b.created_at.localeCompare(a.created_at)).slice(0, 4);
@@ -226,8 +235,11 @@
         <div class="muted">${esc(dateStr)} · ${today.length} lesson(s) today</div></div>
       <div class="bento">
         ${teacher ? "" : tile("kt", keyTermHTML(kt))}
-        ${tile("cal", `<div id="cal">${calendarHTML(slots, calMode)}</div>`)}
+        ${tile("cal", `<div id="cal">${calendarHTML(slots, calMode, dls)}</div>`)}
         ${tile("dash", dash)}
+        ${tile("due", `${tileH("⏰", "#ff3b30", "Due soon 即将截止")}
+          ${dueSoon.length ? dueSoon.map(d => `<div class="li"><span><b>${esc(d.title)}</b><br><span class="small">${clsLink(d.cls)} · ${esc(fmtDue(d.due_at))}</span></span>${dueLabel(d.due_at)}</div>`).join("") : `<p class="muted">Nothing due in the next 2 weeks. 两周内没有截止任务。</p>`}
+          ${teacher ? `<p class="small muted" style="margin-top:.6rem">Add deadlines in a class → Deadlines tab. 在班级的“截止日期”中添加。</p>` : ""}`)}
         ${teacher ? "" : tile("ann", `${tileH("📣", "#ff9f0a", "Announcements 公告")}
           ${anns.length ? anns.map(a => `<div class="li"><a href="#/class/${esc(a.cls.id)}" style="color:inherit;text-decoration:none">${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></a>${clsLink(a.cls)}</div>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}`)}
         ${teacher ? tile("classes", folder, "folder-tile") : classes.map(c => tile("class-" + c.id, classCard(c).replace(/^<a class="card class-card"/, '<a class="class-link"'))).join("")}
@@ -240,7 +252,7 @@
       </div>`;
     bindResize();
     const bindCal = () => document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
-      localStorage.setItem("biolawgy_cal", b.dataset.cal); document.getElementById("cal").innerHTML = calendarHTML(slots, b.dataset.cal); bindCal();
+      localStorage.setItem("biolawgy_cal", b.dataset.cal); document.getElementById("cal").innerHTML = calendarHTML(slots, b.dataset.cal, dls); bindCal();
     });
     bindCal();
     const ov = document.getElementById("folder-ov"), of = document.getElementById("open-folder");
@@ -259,6 +271,7 @@
     ["announcements", "Announcements", "公告"],
     ["timetable", "Timetable", "课程表"],
     ["resources", "Resources", "学习资料"],
+    ["deadlines", "Deadlines", "截止日期"],
     ["students", "Students", "学生", true],
     ["settings", "Settings", "设置", true]
   ];
@@ -280,7 +293,7 @@
         `<a href="#/class/${esc(id)}/${t[0]}" class="${t[0] === tab ? "active" : ""}">${T(t[1], t[2])}</a>`).join("")}</nav>
       <section id="pane"></section>`;
     const pane = document.getElementById("pane");
-    await ({ announcements: paneAnnouncements, timetable: paneTimetable, resources: paneResources, students: paneStudents, settings: paneSettings })[tab](c, pane, teacher);
+    await ({ announcements: paneAnnouncements, timetable: paneTimetable, resources: paneResources, deadlines: paneDeadlines, students: paneStudents, settings: paneSettings })[tab](c, pane, teacher);
   }
   const reload = () => route();
 
@@ -373,6 +386,39 @@
       await API.addResource(c.id, { title: d.title, topic: d.topic, url: d.url, file });
       toast("Resource added"); reload();
     });
+  }
+
+
+  const fmtDue = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  function dueLabel(iso) {
+    const days = Math.ceil((Date.parse(iso) - Date.now()) / 864e5);
+    if (Date.parse(iso) < Date.now()) return `<span class="due-tag past">Past 已过期</span>`;
+    if (days <= 1) return `<span class="due-tag soon">Due within 24h 一天内</span>`;
+    if (days <= 3) return `<span class="due-tag soon">In ${days} days ${days}天后</span>`;
+    return `<span class="due-tag">In ${days} days ${days}天后</span>`;
+  }
+  async function paneDeadlines(c, pane, teacher) {
+    const list = await API.listDeadlines(c.id);
+    const up = list.filter(d => Date.parse(d.due_at) >= Date.now()), past = list.filter(d => Date.parse(d.due_at) < Date.now()).reverse();
+    const row = d => `<div class="card dl ${Date.parse(d.due_at) < Date.now() ? "past" : ""}">
+        <div class="spread"><div><h3>${esc(d.title)}</h3><div class="small muted">Due 截止: <b>${esc(fmtDue(d.due_at))}</b></div></div>
+          <div class="row">${dueLabel(d.due_at)}${teacher ? `<button class="danger" data-del="${esc(d.id)}">Delete</button>` : ""}</div></div>
+        ${d.details ? `<p class="body" style="white-space:pre-wrap;margin:.5rem 0 0">${esc(d.details)}</p>` : ""}</div>`;
+    const def = new Date(Date.now() + 7 * 864e5); def.setHours(23, 59, 0, 0);
+    const local = new Date(def - def.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+    pane.innerHTML = `
+      ${teacher ? `<details class="card" open><summary>+ ${T("Add a deadline", "添加截止日期")}</summary>
+        <form id="f-dl">
+          <label>Task 任务</label><input name="title" required placeholder="e.g. Unit 4 past-paper worksheet">
+          <label>Due date and time 截止时间</label><input name="due" type="datetime-local" required value="${local}">
+          <label>Details 说明 (optional)</label><textarea name="details" placeholder="What to do, how to hand in"></textarea>
+          <div class="actions"><button type="submit">Add 添加</button></div><p class="error"></p>
+        </form></details>` : ""}
+      ${up.map(row).join("") || `<p class="muted">No upcoming deadlines. 暂无截止任务。</p>`}
+      ${past.length ? `<details class="card"><summary>Past deadlines 已过期 (${past.length})</summary>${past.map(row).join("")}</details>` : ""}`;
+    const f = document.getElementById("f-dl");
+    if (f) onSubmit(f, async d => { await API.addDeadline(c.id, { title: d.title, details: d.details, due_at: new Date(d.due).toISOString() }); toast("Deadline added 已添加"); reload(); });
+    pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm("Delete this deadline?")) return; await API.deleteDeadline(c.id, b.dataset.del); reload(); });
   }
 
   async function paneStudents(c, pane) {
