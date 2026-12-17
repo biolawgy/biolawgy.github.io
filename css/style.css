@@ -153,3 +153,52 @@ body::before { content: ""; position: fixed; inset: 0; background: linear-gradie
 #pane > p.muted, #res-list > p.muted { background: rgba(255,255,255,.72); padding: .8rem 1rem; border-radius: 16px; color: var(--muted);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .search { background: rgba(255,255,255,.8); }
+
+/* ===== Tinted glass + Baskerville / NSimSun ===== */
+@font-face { font-family: "Libre Baskerville"; src: url(../fonts/libre-baskerville-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Libre Baskerville"; src: url(../fonts/libre-baskerville-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Libre Baskerville"; src: url(../fonts/libre-baskerville-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+:root {
+  --serif: Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, NSimSun, SimSun, "Songti SC", STSong, serif;
+  font-family: var(--serif);
+  --ink: #fff; --muted: rgba(255,255,255,.72); --line: rgba(255,255,255,.16);
+  --card: rgba(18,16,32,.42); --green: #8e8cff; --green-d: #c7c6ff; --green-l: rgba(142,140,255,.22);
+}
+.zh, [lang=zh] { font-family: NSimSun, SimSun, "Songti SC", STSong, serif; }
+body { color: var(--ink); }
+input, select, textarea, button, .btn { font-family: var(--serif); }
+.card, .tabs, .tt .day, #pane > p.muted, #res-list > p.muted {
+  background: var(--card); border: 1px solid rgba(255,255,255,.18); color: var(--ink);
+  backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); box-shadow: 0 10px 34px rgba(0,0,0,.28); }
+.topbar { background: rgba(18,16,32,.45); color: #fff; border-bottom-color: rgba(255,255,255,.12); }
+.brand, .topnav a.on, .topnav a:hover, #userbox { color: #fff; }
+.topnav a { color: rgba(255,255,255,.7); }
+.topbar button { color: rgba(255,255,255,.85); border-color: rgba(255,255,255,.3); }
+.topbar button:hover { background: rgba(255,255,255,.12); }
+#userbox .role { background: rgba(255,255,255,.15); color: #fff; }
+a { color: #c7c6ff; }
+.kicker, .muted, .small.muted, th { color: var(--muted); }
+h1, h2, h3, .kt-term, .hello, .big-num { font-weight: 700; letter-spacing: -.01em; }
+.kt-term { font-size: 2.1rem; }
+.kt-def { color: rgba(255,255,255,.82); font-style: italic; }
+input, select, textarea { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.25); }
+input::placeholder, textarea::placeholder { color: rgba(255,255,255,.5); }
+select option { color: #000; }
+button, .btn { background: #fff; color: #1d1b2e; border-color: #fff; }
+button:hover, .btn:hover { background: #e9e8ff; }
+button.ghost { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.4); }
+button.ghost:hover { background: rgba(255,255,255,.2); }
+button.danger { background: rgba(255,59,48,.15); color: #ffb4ae; border-color: rgba(255,59,48,.4); }
+.tabs a { color: rgba(255,255,255,.72); }
+.tabs a.active { background: #fff; color: #1d1b2e; } .tabs a.active .zh { color: #55536b; }
+.code, .tag { background: rgba(255,255,255,.15); color: #fff; }
+.slot { background: rgba(255,255,255,.12); }
+.ann.pinned { background: rgba(255,214,10,.14); border-left-color: #ffd60a; } .pin { color: #ffd60a; }
+.ann { border-left-color: rgba(255,255,255,.25); }
+.error { color: #ffb4ae; }
+#bg-chip { background: rgba(18,16,32,.45); border-color: rgba(255,255,255,.2); }
+#bg-chip button { color: #fff; } #bg-chip button:hover { background: rgba(255,255,255,.12); } #bg-chip a { color: rgba(255,255,255,.7); }
+.banner { background: rgba(255,214,10,.2); color: #fff; border-bottom-color: rgba(255,214,10,.35); }
+.unit-tile { border: 1px solid rgba(255,255,255,.18); }
+details summary { color: #fff; }
+#toast { background: rgba(18,16,32,.85); backdrop-filter: blur(12px); }
