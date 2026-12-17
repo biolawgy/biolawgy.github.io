@@ -132,7 +132,7 @@ drop policy if exists "classes read"   on public.classes;
 drop policy if exists "classes insert" on public.classes;
 drop policy if exists "classes change" on public.classes;
 drop policy if exists "classes delete" on public.classes;
-create policy "classes read"   on public.classes for select to authenticated using (public.in_class(id));
+create policy "classes read"   on public.classes for select to authenticated using (teacher_id = auth.uid() or public.in_class(id));
 create policy "classes insert" on public.classes for insert to authenticated with check (public.is_teacher() and teacher_id = auth.uid());
 create policy "classes change" on public.classes for update to authenticated using (teacher_id = auth.uid()) with check (teacher_id = auth.uid());
 create policy "classes delete" on public.classes for delete to authenticated using (teacher_id = auth.uid());
