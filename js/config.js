@@ -2,7 +2,7 @@
 // Leave SUPABASE_URL empty to run in DEMO mode (data saved only in this browser).
 // To go live, paste your Supabase Project URL and anon (public) key here. See README.md.
 window.CLASSHUB_CONFIG = {
-  SITE_NAME: "ClassHub",
+  SITE_NAME: "BioLawgy",
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
   // Students log in with a student ID. It is turned into a login email with this ending.
