@@ -30,7 +30,7 @@
 
     function seed() {
       const t = { id: "u-teacher", email: "teacher@demo", password: "demo", full_name: "Mr Law", role: "teacher" };
-      const s = { id: "u-s001", email: toEmail("s001"), password: "demo", full_name: "Wang Lei 王磊", role: "student" };
+      const s = { id: "u-s001", email: toEmail("tom.wang"), password: "demo", full_name: "Tom Wang", role: "student" };
       const c = { id: "c-1", name: "AS Biology 12A", code: "BIO12A", teacher_id: t.id, created_at: now() };
       const at = (d, h) => { const x = new Date(); x.setDate(x.getDate() - d); x.setHours(h); return x.toISOString(); };
       return {

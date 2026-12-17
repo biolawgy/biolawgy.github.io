@@ -14,7 +14,7 @@ Every page shows English with Simplified Chinese (中文) for students.
 Open the site. You see a yellow **Demo mode** bar. Click **Teacher view** or **Student view**.
 Demo data is saved only in your browser. Students cannot see it.
 
-Demo logins: teacher `teacher@demo` / `demo`, student `s001` / `demo`, class code `BIO12A`.
+Demo logins: teacher `teacher@demo` / `demo`, student `tom.wang` / `demo`, class code `BIO12A`.
 
 ---
 

@@ -68,7 +68,7 @@
         </div>
         ${tab === "login" ? `
         <form id="f-login">
-          <label>${T("Student ID or email", "学号或邮箱")}</label><input name="login" required autocomplete="username">
+          <label>${T("Username or email", "用户名或邮箱")}</label><input name="login" required autocomplete="username" placeholder="e.g. tom.wang">
           <label>${T("Password", "密码")}</label><input name="password" type="password" required autocomplete="current-password">
           <div class="actions"><button type="submit">${T("Log in", "登录")}</button></div>
           <p class="error"></p>
@@ -77,8 +77,9 @@
           <button class="ghost" id="demo-t">Teacher view 老师</button><button class="ghost" id="demo-s">Student view 学生</button></div>` : ""}
         ` : `
         <form id="f-signup">
-          <label>${T("Full name", "姓名")}</label><input name="name" required placeholder="e.g. Wang Lei 王磊">
-          <label>${T("Student ID", "学号")}</label><input name="login" required pattern="[A-Za-z0-9._\\-]+" title="Letters and numbers only">
+          <label>${T("English first name", "英文名")}</label><input name="first" required pattern="[A-Za-z][A-Za-z \\-']*" title="English letters only 只能用英文字母" placeholder="e.g. Tom">
+          <label>${T("English surname", "英文姓（拼音）")}</label><input name="last" required pattern="[A-Za-z][A-Za-z \\-']*" title="English letters only 只能用英文字母" placeholder="e.g. Wang">
+          <p class="small muted" id="uname-hint"></p>
           <label>${T("Password (6+ characters)", "密码（至少6位）")}</label><input name="password" type="password" minlength="6" required autocomplete="new-password">
           <label>${T("Class code (from your teacher)", "班级代码")}</label><input name="code" required style="text-transform:uppercase">
           <div class="actions"><button type="submit">${T("Create account", "注册")}</button></div>
@@ -89,10 +90,22 @@
     const fl = document.getElementById("f-login");
     if (fl) onSubmit(fl, async d => { await API.signIn(d.login, d.password); route(); });
     const fs = document.getElementById("f-signup");
-    if (fs) onSubmit(fs, async d => { await API.signUp(d); toast("Welcome! 欢迎！"); route(); });
+    if (fs) {
+      const tidy = v => String(v || "").trim().replace(/\s+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+      const uname = d => (String(d.first || "") + "." + String(d.last || "")).toLowerCase().replace(/[^a-z.]/g, "");
+      const hint = () => { const d = formData(fs); document.getElementById("uname-hint").textContent = d.first && d.last ? `Your username 你的用户名: ${uname(d)}` : ""; };
+      fs.addEventListener("input", hint);
+      onSubmit(fs, async d => {
+        const login = uname(d);
+        try { await API.signUp({ name: tidy(d.first) + " " + tidy(d.last), login, password: d.password, code: d.code }); }
+        catch (x) { if (/already|registered|used/i.test(x.message)) throw new Error(`The username "${login}" is already used. Ask your teacher. 用户名已被使用，请告诉老师。`); throw x; }
+        alert(`Your username is: ${login}\nPlease remember it. 请记住你的用户名。`);
+        route();
+      });
+    }
     if (demo && fl) {
       document.getElementById("demo-t").onclick = async () => { await API.signIn("teacher@demo", "demo"); route(); };
-      document.getElementById("demo-s").onclick = async () => { await API.signIn("s001", "demo"); route(); };
+      document.getElementById("demo-s").onclick = async () => { await API.signIn("tom.wang", "demo"); route(); };
     }
   }
 

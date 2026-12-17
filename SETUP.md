@@ -88,7 +88,7 @@ I will put them into the website. After about 2 minutes:
 - The yellow "Demo mode" bar is gone.
 - You log in with your email + password from step B5.
 - Click **Create a class** → you get a 6-letter **join code** → give it to students.
-- Students click **"New student 学生注册"** and type their name, student ID, a password and the join code.
+- Students click **"New student 学生注册"** and type their English first name, English surname, a password and the join code. Their username is firstname.surname (e.g. tom.wang).
 
 ---
 
@@ -101,6 +101,6 @@ I will put them into the website. After about 2 minutes:
 | You log in but can't create a class | The email in B3.6 and B5 must be exactly the same. Tell me, and I'll fix it. |
 | Student gets "email confirmation is ON" | Do step B4 again. |
 | Site stops working after holidays | Free Supabase pauses after 7 days with no use. Log in to supabase.com → open the project → click **Restore project**. |
-| A student forgot their password | Supabase → Authentication → Users → find `studentID@students.classhub.app` → ⋯ → change password. |
+| A student forgot their password | Supabase → Authentication → Users → find `username@students.classhub.app` → ⋯ → change password. |
 
 Stuck at any step? Send me a screenshot and tell me the step number (e.g. "B3.7").
