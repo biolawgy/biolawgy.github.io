@@ -275,3 +275,10 @@ details summary { color: #fff; }
 .due-tag.soon { background: rgba(255,59,48,.35); color: #fff; } .due-tag.past { opacity: .6; }
 .dl { border-left: 4px solid #ff3b30; } .dl.past { opacity: .65; border-left-color: rgba(255,255,255,.3); }
 .wk-ev.due { background: rgba(255,59,48,.3); }
+/* classes panel */
+.cls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .6rem; }
+.cls-item { display: flex; flex-direction: column; gap: .2rem; padding: .75rem .9rem; border-radius: 14px; text-decoration: none; color: #fff;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-left: 4px solid #30d158; transition: background .15s, transform .15s; }
+.cls-item:hover { background: rgba(255,255,255,.16); transform: translateY(-1px); }
+.cls-item b { font-size: 1.05rem; }
+.cls-form { display: flex; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; } .cls-form input { flex: 1; min-width: 160px; } .cls-form .error { flex-basis: 100%; margin: 0; }

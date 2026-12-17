@@ -139,7 +139,7 @@
   // ---- tiles: drag the corner to resize; saved per user in this browser ----
   // Grid: 12 columns wide, height in 8px steps (fine, free resizing). Sizes are [columns, rows].
   const ROW = 8, GAP = 16;
-  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 28], classes: [4, 28], new: [4, 24], due: [4, 26] };
+  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 38], classes: [8, 30], new: [4, 24], due: [4, 34] };
   const sizeKey = () => "biolawgy_tiles3_" + (me ? me.id : "");
   const loadSizes = () => { try { return JSON.parse(localStorage.getItem(sizeKey())) || {}; } catch { return {}; } };
   function tile(id, inner, extraClass = "") {
@@ -211,11 +211,6 @@
     const week = Date.now() - 7 * 864e5;
     const kt = Math.floor(Math.random() * KEY_TERMS.length);
     const calMode = localStorage.getItem("biolawgy_cal") || "day";
-    const classCard = c => `<a class="card class-card" href="#/class/${esc(c.id)}">${tileH("🧬", "#30d158", esc(c.name))}
-        <div class="kicker">Next · ${esc(nextOf(c))}</div>
-        ${isTeacherOf(c) ? `<div class="small muted">Join code <span class="code">${esc(c.code)}</span></div>` : `<div class="small muted">Open class 进入 →</div>`}</a>`;
-    const newClassCard = `<div class="card class-card new-card">${tileH("＋", "#0a84ff", "New class 创建班级")}
-        <form id="f-new"><input name="name" required placeholder="e.g. AS Biology 12B"><div class="actions" style="margin-top:.6rem"><button type="submit">Create 创建</button></div><p class="error"></p></form></div>`;
 
     const stat = (n, label) => `<div class="stat-box"><div class="big-num">${n}</div><div class="small muted">${label}</div></div>`;
     const dash = teacher
@@ -226,9 +221,6 @@
       : `${tileH("📊", "#5e5ce6", "Dashboard 概览")}
          <div class="stats">${stat(classes.length, "Classes 班级")}${stat(slots.length, "Lessons / week 每周课时")}${stat(per.reduce((a, p) => a + p.res.filter(r => Date.parse(r.created_at) > week).length, 0), "New resources (7 days) 新资料")}${stat(per.reduce((a, p) => a + p.ann.filter(x => Date.parse(x.created_at) > week).length, 0), "New announcements 新公告")}</div>`;
 
-    const folder = `<button class="folder" id="open-folder" type="button">
-        <span class="folder-grid">${classes.slice(0, 8).map(c => `<span class="mini">${esc(c.name.split(" ")[0])}</span>`).join("")}<span class="mini plus">＋</span></span></button>
-        <div class="folder-label">My classes 我的班级 · ${classes.length}</div>`;
 
     $app.innerHTML = `
       <div class="home-head"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
@@ -242,24 +234,19 @@
           ${teacher ? `<p class="small muted" style="margin-top:.6rem">Add deadlines in a class → Deadlines tab. 在班级的“截止日期”中添加。</p>` : ""}`)}
         ${teacher ? "" : tile("ann", `${tileH("📣", "#ff9f0a", "Announcements 公告")}
           ${anns.length ? anns.map(a => `<div class="li"><a href="#/class/${esc(a.cls.id)}" style="color:inherit;text-decoration:none">${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></a>${clsLink(a.cls)}</div>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}`)}
-        ${teacher ? tile("classes", folder, "folder-tile") : classes.map(c => tile("class-" + c.id, classCard(c).replace(/^<a class="card class-card"/, '<a class="class-link"'))).join("")}
-        ${teacher ? "" : tile("new", `${tileH("＋", "#0a84ff", "Join a class 加入班级")}
-          <form id="f-join"><input name="code" required placeholder="Class code 班级代码" style="text-transform:uppercase"><div class="actions" style="margin-top:.6rem"><button type="submit">Join 加入</button></div><p class="error"></p></form>`)}
-      </div>
-      <div class="folder-overlay" id="folder-ov" hidden>
-        <div class="folder-open"><div class="folder-title">My classes 我的班级</div>
-          <div class="folder-items">${classes.map(classCard).join("")}${teacher ? newClassCard : ""}</div></div>
+        ${tile("classes", `${tileH("🧬", "#30d158", "Classes 班级")}
+          <div class="cls-grid">${classes.map(c => `<a class="cls-item" href="#/class/${esc(c.id)}"><b>${esc(c.name)}</b>
+            <span class="small muted">Next · ${esc(nextOf(c))}</span>
+            ${isTeacherOf(c) ? `<span class="small muted">Join code <span class="code">${esc(c.code)}</span></span>` : ""}</a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}</div>
+          ${teacher
+            ? `<form id="f-new" class="cls-form"><input name="name" required placeholder="New class name 新班级名称"><button type="submit">＋ Create 创建</button><p class="error"></p></form>`
+            : `<form id="f-join" class="cls-form"><input name="code" required placeholder="Class code 班级代码" style="text-transform:uppercase"><button type="submit">＋ Join 加入</button><p class="error"></p></form>`}`)}
       </div>`;
     bindResize();
     const bindCal = () => document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
       localStorage.setItem("biolawgy_cal", b.dataset.cal); document.getElementById("cal").innerHTML = calendarHTML(slots, b.dataset.cal, dls); bindCal();
     });
     bindCal();
-    const ov = document.getElementById("folder-ov"), of = document.getElementById("open-folder");
-    if (of) of.onclick = () => { ov.hidden = false; requestAnimationFrame(() => ov.classList.add("show")); };
-    const closeFolder = () => { ov.classList.remove("show"); setTimeout(() => ov.hidden = true, 250); };
-    ov.onclick = e => { if (e.target === ov) closeFolder(); };
-    document.onkeydown = e => { if (e.key === "Escape" && !ov.hidden) closeFolder(); };
     const fn = document.getElementById("f-new");
     if (fn) onSubmit(fn, async d => { const c = await API.createClass(d.name.trim()); toast("Class created. Code: " + c.code); location.hash = "#/class/" + c.id; });
     const fj = document.getElementById("f-join");
