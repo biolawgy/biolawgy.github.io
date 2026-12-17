@@ -18,32 +18,9 @@ Demo logins: teacher `teacher@demo` / `demo`, student `s001` / `demo`, class cod
 
 ---
 
-## Go live (free) — about 20 minutes, once
+## Go live (free)
 
-### 1. Put the site on GitHub Pages
-1. The repository must be **public** (free Pages only works on public repos).
-2. Repo **Settings → Pages → Build and deployment → Source: Deploy from a branch → `main` / `(root)` → Save**.
-3. After 1–2 minutes your site is at `https://<your-github-name>.github.io/<repo-name>/`.
-
-### 2. Make a free Supabase project (logins + database + files)
-1. Go to <https://supabase.com> → sign up → **New project**. Pick region **Singapore** (closest to China). Save the database password somewhere safe.
-2. **SQL Editor → New query.** Open `supabase/schema.sql`, change `YOUR_EMAIL@example.com` to **your** email, paste everything, click **Run**.
-3. **Authentication → Sign In / Providers → Email:** turn **OFF** "Confirm email". (Students log in with a student ID, not a real email.)
-4. **Authentication → Users → Add user → Create new user:** your email + a password, tick **Auto Confirm User**. This is your teacher account.
-5. **Project Settings → API (or "Data API" / "API Keys"):** copy the **Project URL** and the **anon / publishable** key.
-
-### 3. Connect the site to Supabase
-Edit `js/config.js` and paste:
-```js
-SUPABASE_URL: "https://xxxx.supabase.co",
-SUPABASE_ANON_KEY: "your-anon-key",
-```
-Commit. The demo bar disappears and real logins work. (The anon key is safe to be public. The database rules in `schema.sql` protect the data.)
-
-### 4. Use it
-- Log in as teacher → **Create a class** → you get a 6-letter **join code**.
-- Students click **New student**, type name, student ID, password and the join code.
-- To add another teacher: SQL Editor → `insert into teacher_emails values ('their@email.com');` then add them as a user (step 2.4).
+👉 **Follow [SETUP.md](SETUP.md)** — a click-by-click guide (about 20–30 minutes, once).
 
 ---
 
