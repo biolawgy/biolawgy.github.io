@@ -3,7 +3,7 @@
   const CFG = window.CLASSHUB_CONFIG;
   const $app = document.getElementById("app");
   const DAYS = [null, ["Mon", "周一"], ["Tue", "周二"], ["Wed", "周三"], ["Thu", "周四"], ["Fri", "周五"], ["Sat", "周六"], ["Sun", "周日"]];
-  let me = null;
+  let me = null, navClasses = [];
 
   // ------------------------------------------------------------ helpers
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -33,6 +33,9 @@
     const box = document.getElementById("userbox");
     box.innerHTML = me ? `<span>${esc(me.full_name)}</span><span class="role">${me.role === "teacher" ? "Teacher 老师" : "Student 学生"}</span><button id="logout">Log out 退出</button>` : "";
     if (me) document.getElementById("logout").onclick = async () => { await API.signOut(); me = null; location.hash = "#/"; route(); };
+    const tn = document.getElementById("topnav");
+    tn.innerHTML = me ? `<a href="#/" class="${/^#?\/?$/.test(location.hash) ? "on" : ""}">Home 首页</a>` +
+      (navClasses || []).map(c => `<a href="#/class/${esc(c.id)}" class="${location.hash.includes(c.id) ? "on" : ""}">${esc(c.name)}</a>`).join("") : "";
     const banner = document.getElementById("demo-banner");
     if (API.mode === "demo") {
       banner.hidden = false;
@@ -45,6 +48,7 @@
   async function route() {
     try {
       me = await API.currentUser();
+      navClasses = me ? await API.listClasses() : [];
       renderShell();
       if (!me) return viewAuth();
       const parts = location.hash.replace(/^#\/?/, "").split("/");
@@ -110,35 +114,58 @@
   }
 
   // ---------------------------------------------------------- dashboard
+  const UNIT_LOOK = {1:["🔬","#5e5ce6","#64d2ff"],2:["🧪","#ff9f0a","#ff375f"],3:["⚙️","#30d158","#0a84ff"],4:["🫧","#64d2ff","#5e5ce6"],
+    5:["🧬","#bf5af2","#ff375f"],6:["🧬","#0a84ff","#30d158"],7:["🌿","#30d158","#a2d729"],8:["❤️","#ff375f","#ff9f0a"],9:["🫁","#ff6482","#bf5af2"],
+    10:["🦠","#32ade6","#30d158"],11:["🛡️","#5e5ce6","#bf5af2"],12:["⚡","#ff9f0a","#ffd60a"],13:["☀️","#ffd60a","#30d158"],14:["🌡️","#ff375f","#5e5ce6"],
+    15:["🧠","#bf5af2","#0a84ff"],16:["👪","#ff9f0a","#bf5af2"],17:["🐦","#30d158","#0a84ff"],18:["🌍","#0a84ff","#30d158"],19:["✂️","#5e5ce6","#ff375f"]};
+  const unitName = n => (CFG.TOPICS.find(t => parseInt(t) === n) || "Unit " + n).replace(/^\d+\s*/, "");
+  // Same "term of the day" for everyone; Shuffle picks a random one.
+  function dayIndex() { const d = new Date(); const k = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate(); return (k * 2654435761 % 4294967296) % KEY_TERMS.length; }
+  function keyTermHTML(i) {
+    const [u, en, zh, def] = KEY_TERMS[i];
+    const [emo, c1, c2] = UNIT_LOOK[u] || ["📘", "#5e5ce6", "#64d2ff"];
+    return `<div class="card span2" id="kt"><div class="kicker">Key term 关键词 · Unit ${u}</div>
+        <div class="kt-term">${esc(en)}</div><div class="kt-zh">${esc(zh)}</div><div class="kt-def">${esc(def)}</div>
+        <div class="kt-foot"><span class="small muted">${KEY_TERMS.length} terms from Units 1–19</span><button class="ghost" id="kt-next">↻ Shuffle 换一个</button></div></div>
+      <div class="card unit-tile" style="background:linear-gradient(145deg,${c1},${c2})"><span class="emoji">${emo}</span>
+        <div><div class="num">Unit ${u}</div><div class="name">${esc(unitName(u))}</div></div></div>`;
+  }
   async function viewDashboard() {
     const classes = await API.listClasses();
-    const slots = (await Promise.all(classes.map(async c => (await API.listTimetable(c.id)).map(s => ({ ...s, cls: c })))) ).flat();
-    const today = slots.filter(s => s.day === todayNum()).sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const per = await Promise.all(classes.map(async c => ({ c, slots: await API.listTimetable(c.id), ann: await API.listAnnouncements(c.id) })));
+    const today = per.flatMap(p => p.slots.filter(s => s.day === todayNum()).map(s => ({ ...s, cls: p.c }))).sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const anns = per.flatMap(p => p.ann.map(a => ({ ...a, cls: p.c }))).sort((a, b) => (b.pinned - a.pinned) || b.created_at.localeCompare(a.created_at)).slice(0, 4);
     const teacher = me.role === "teacher";
+    const hour = new Date().getHours();
+    const greet = hour < 12 ? ["Good morning", "早上好"] : hour < 18 ? ["Good afternoon", "下午好"] : ["Good evening", "晚上好"];
+    const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const nextOf = c => { const s = per.find(p => p.c.id === c.id).slots.slice().sort((a, b) => ((a.day - todayNum() + 7) % 7) - ((b.day - todayNum() + 7) % 7) || a.start_time.localeCompare(b.start_time))[0]; return s ? `${DAYS[s.day][0]} ${s.start_time} · ${s.room}` : "No lessons set"; };
+    let kt = dayIndex();
 
     $app.innerHTML = `
-      <h1>${T("Hello, " + me.full_name, "你好")}</h1>
-      <div class="card">
-        <h2>${T("Today's lessons", "今天的课")}</h2>
-        ${today.length ? today.map(s => `<div class="slot"><span class="cls">${esc(s.cls.name)}</span> · ${esc(s.start_time)}–${esc(s.end_time)} · ${esc(s.room)} ${s.note ? "· " + esc(s.note) : ""}</div>`).join("")
-          : `<p class="muted">No lessons today. 今天没有课。</p>`}
-      </div>
-      <h2>${T("My classes", "我的班级")}</h2>
-      <div class="grid">
-        ${classes.map(c => `<a class="card class-card" href="#/class/${esc(c.id)}">
-            <h3>${esc(c.name)}</h3>
-            ${isTeacherOf(c) ? `<span class="small muted">Join code 班级代码: <span class="code">${esc(c.code)}</span></span>` : `<span class="small muted">Open class 进入 →</span>`}
-          </a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}
-      </div>
-      <div class="card" style="margin-top:1rem">
-        ${teacher ? `
-          <h2>${T("Create a class", "创建班级")}</h2>
-          <form id="f-new" class="row"><input name="name" required placeholder="e.g. AS Biology 12B" style="flex:1;min-width:200px"><button type="submit">Create 创建</button><p class="error"></p></form>
+      <div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
+      <div class="bento">
+        <div id="kt-wrap" style="display:contents">${keyTermHTML(kt)}</div>
+        <div class="card"><div class="kicker">Today · ${esc(dateStr)} 今天</div>
+          ${today.length ? today.map(s => `<div class="li"><span>${esc(s.start_time)} <b>${esc(s.cls.name)}</b></span><span class="tag">${esc(s.room)}</span></div>`).join("") : `<p class="muted">No lessons today. 今天没有课。</p>`}</div>
+        <div class="card span2"><div class="kicker">Announcements 公告</div>
+          ${anns.length ? anns.map(a => `<a class="li" style="text-decoration:none;color:inherit" href="#/class/${esc(a.cls.id)}"><span>${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></span><span class="muted small">${esc(a.cls.name)}</span></a>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}</div>
+        ${classes.map(c => `<a class="card class-card" href="#/class/${esc(c.id)}"><div class="kicker">Next · ${esc(nextOf(c))}</div>
+            <div style="font-size:1.25rem;font-weight:700">${esc(c.name)}</div>
+            ${isTeacherOf(c) ? `<div class="small muted" style="margin-top:.4rem">Join code <span class="code">${esc(c.code)}</span></div>` : `<div class="small muted" style="margin-top:.4rem">Open class 进入 →</div>`}</a>`).join("")}
+        <div class="card">${teacher ? `
+          <div class="kicker">New class 创建班级</div>
+          <form id="f-new"><input name="name" required placeholder="e.g. AS Biology 12B"><div class="actions" style="margin-top:.6rem"><button type="submit">Create 创建</button></div><p class="error"></p></form>
         ` : `
-          <h2>${T("Join another class", "加入班级")}</h2>
-          <form id="f-join" class="row"><input name="code" required placeholder="Class code 班级代码" style="flex:1;min-width:160px;text-transform:uppercase"><button type="submit">Join 加入</button><p class="error"></p></form>
-        `}
+          <div class="kicker">Join a class 加入班级</div>
+          <form id="f-join"><input name="code" required placeholder="Class code 班级代码" style="text-transform:uppercase"><div class="actions" style="margin-top:.6rem"><button type="submit">Join 加入</button></div><p class="error"></p></form>
+        `}</div>
       </div>`;
+    const bindKT = () => document.getElementById("kt-next").onclick = () => {
+      let n; do { n = Math.floor(Math.random() * KEY_TERMS.length); } while (n === kt && KEY_TERMS.length > 1);
+      kt = n; document.getElementById("kt-wrap").innerHTML = keyTermHTML(kt); bindKT();
+    };
+    bindKT();
     const fn = document.getElementById("f-new");
     if (fn) onSubmit(fn, async d => { const c = await API.createClass(d.name.trim()); toast("Class created. Code: " + c.code); location.hash = "#/class/" + c.id; });
     const fj = document.getElementById("f-join");
