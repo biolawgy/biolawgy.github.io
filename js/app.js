@@ -52,7 +52,7 @@
       renderShell();
       if (!me) return viewAuth();
       const parts = location.hash.replace(/^#\/?/, "").split("/");
-      if (parts[0] === "class" && parts[1]) return await viewClass(parts[1], parts[2] || "announcements");
+      if (parts[0] === "class" && parts[1]) return await viewClass(parts[1], parts[2] || "announcements", parts[3] ? decodeURIComponent(parts[3]) : "");
       return await viewDashboard();
     } catch (x) {
       $app.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="error">${esc(x.message)}</p><a href="#/">Back to home</a></div>`;
@@ -262,7 +262,7 @@
     ["students", "Students", "学生", true],
     ["settings", "Settings", "设置", true]
   ];
-  async function viewClass(id, tab) {
+  async function viewClass(id, tab, sub = "") {
     const c = await API.getClass(id);
     const teacher = isTeacherOf(c);
     if (!TABS.some(t => t[0] === tab && (!t[3] || teacher))) tab = "announcements";
@@ -280,7 +280,7 @@
         `<a href="#/class/${esc(id)}/${t[0]}" class="${t[0] === tab ? "active" : ""}">${T(t[1], t[2])}</a>`).join("")}</nav>
       <section id="pane"></section>`;
     const pane = document.getElementById("pane");
-    await ({ announcements: paneAnnouncements, timetable: paneTimetable, resources: paneResources, deadlines: paneDeadlines, students: paneStudents, settings: paneSettings })[tab](c, pane, teacher);
+    await ({ announcements: paneAnnouncements, timetable: paneTimetable, resources: paneResources, deadlines: paneDeadlines, students: paneStudents, settings: paneSettings })[tab](c, pane, teacher, sub);
   }
   const reload = () => route();
 
@@ -334,47 +334,69 @@
     pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { await API.deleteSlot(c.id, b.dataset.del); reload(); });
   }
 
-  async function paneResources(c, pane, teacher) {
-    const list = await API.listResources(c.id);
-    const icon = r => r.kind === "file" ? (/\.pdf$/i.test(r.file_name || "") ? "📕" : /\.pptx?$/i.test(r.file_name || "") ? "📊" : /\.docx?$/i.test(r.file_name || "") ? "📘" : "📄") : "🔗";
+  // Resources: folders (like Finder) + files. Title = file name.
+  const fileIcon = r => r.kind === "folder" ? "📁" : r.kind === "link" ? "🔗" : /\.pdf$/i.test(r.file_name || r.title) ? "📕" : /\.pptx?$/i.test(r.file_name || r.title) ? "📊" : /\.docx?$/i.test(r.file_name || r.title) ? "📘" : /\.(png|jpe?g|gif|webp)$/i.test(r.file_name || r.title) ? "🖼️" : /\.(mp4|mov|webm)$/i.test(r.file_name || r.title) ? "🎬" : "📄";
+  async function paneResources(c, pane, teacher, folder = "") {
+    const all = await API.listResources(c.id);
+    const folders = [...new Set([...all.filter(r => r.kind === "folder").map(r => r.title), ...all.filter(r => r.kind !== "folder" && r.topic).map(r => r.topic)])]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const here = all.filter(r => r.kind !== "folder" && (r.topic || "") === folder).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+    const base = `#/class/${esc(c.id)}/resources`;
+    const count = f => all.filter(r => r.kind !== "folder" && r.topic === f).length;
     const draw = q => {
       q = (q || "").toLowerCase();
-      const shown = list.filter(r => !q || (r.title + " " + r.topic).toLowerCase().includes(q));
-      const topics = [...new Set(shown.map(r => r.topic))].sort((a, b) => (parseInt(a) || 99) - (parseInt(b) || 99) || a.localeCompare(b));
-      document.getElementById("res-list").innerHTML = topics.map(tp => `<div class="topic card"><h3>${esc(tp)}</h3>
-          ${shown.filter(r => r.topic === tp).map(r => `<div class="res">
-            <a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener" ${r.kind === "file" && r.url.startsWith("data:") ? `download="${esc(r.file_name)}"` : ""}><span class="icon">${icon(r)}</span>${esc(r.title)}</a>
-            <span class="row"><span class="small muted">${new Date(r.created_at).toLocaleDateString()}</span>
-            ${teacher ? `<button class="danger" data-del="${esc(r.id)}">Delete</button>` : ""}</span></div>`).join("")}
-        </div>`).join("") || `<p class="muted">No resources found. 没有找到资料。</p>`;
+      const fl = folder ? [] : folders.filter(f => !q || f.toLowerCase().includes(q));
+      const fi = q ? all.filter(r => r.kind !== "folder" && r.title.toLowerCase().includes(q) && (folder ? r.topic === folder : true)) : here;
+      document.getElementById("res-list").innerHTML = `
+        ${fl.length ? `<div class="fold-grid">${fl.map(f => `<a class="fold" href="${base}/${encodeURIComponent(f)}"><span class="fold-ic">📁</span><span class="fold-n">${esc(f)}</span><span class="small muted">${count(f)} item(s)</span></a>`).join("")}</div>` : ""}
+        ${fi.length ? `<div class="card">${fi.map(r => `<div class="res">
+            <a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener" ${r.url.startsWith("data:") ? `download="${esc(r.file_name || r.title)}"` : ""}><span class="icon">${fileIcon(r)}</span>${esc(r.title)}</a>
+            <span class="row">${q && !folder && r.topic ? `<span class="tag">${esc(r.topic)}</span>` : ""}<span class="small muted">${new Date(r.created_at).toLocaleDateString()}</span>
+            ${teacher ? `<button class="danger" data-del="${esc(r.id)}">Delete</button>` : ""}</span></div>`).join("")}</div>`
+          : (!fl.length ? `<p class="muted">${folder ? "This folder is empty. 文件夹是空的。" : "No resources yet. 还没有资料。"}</p>` : "")}`;
       document.querySelectorAll("#res-list [data-del]").forEach(b => b.onclick = async () => {
-        if (!confirm("Delete this resource?")) return;
-        await API.deleteResource(c.id, b.dataset.del); reload();
+        if (!confirm("Delete this file?")) return; await API.deleteResource(c.id, b.dataset.del); reload();
       });
     };
     pane.innerHTML = `
-      <input class="search" id="res-q" placeholder="Search 搜索…" style="margin-bottom:1rem">
-      ${teacher ? `<details class="card"><summary>+ ${T("Add a resource", "上传资料")}</summary>
-        <form id="f-res">
-          <label>Title 标题</label><input name="title" required placeholder="e.g. Unit 4 slides">
-          <label>Topic 单元</label><input name="topic" list="topics" required placeholder="Choose or type 选择或输入">
-          <datalist id="topics">${CFG.TOPICS.map(t => `<option value="${esc(t)}">`).join("")}</datalist>
-          <label>Upload a file 上传文件</label><input name="file" type="file">
-          <label>…or paste a link 或粘贴链接</label><input name="url" type="url" placeholder="https://">
-          <div class="actions"><button type="submit">Add 添加</button></div><p class="error"></p>
-        </form></details>` : ""}
+      <div class="res-bar">
+        <div class="crumbs"><a href="${base}">📚 All resources 全部资料</a>${folder ? ` <span class="muted">›</span> <b>📁 ${esc(folder)}</b>` : ""}</div>
+        <input class="search" id="res-q" placeholder="Search 搜索…">
+      </div>
+      ${teacher ? `<div class="card res-tools">
+        <form id="f-up" class="row"><label class="btn" style="margin:0">⬆ Upload files 上传文件<input type="file" name="file" multiple hidden></label>
+          <span class="small muted">to ${folder ? "📁 " + esc(folder) : "All resources"}</span></form>
+        <form id="f-link" class="row"><input name="url" type="url" placeholder="…or paste a link 粘贴链接 https://" required style="flex:1;min-width:200px"><button type="submit" class="ghost">Add link 添加</button></form>
+        ${folder
+          ? `<button class="danger" id="del-folder">Delete folder 删除文件夹</button>`
+          : `<form id="f-folder" class="row"><input name="name" required placeholder="New folder name 新文件夹" style="flex:1;min-width:200px"><button type="submit" class="ghost">📁 New folder 新建</button></form>`}
+        <p class="error" id="res-err"></p></div>` : ""}
       <div id="res-list"></div>`;
     draw("");
     document.getElementById("res-q").addEventListener("input", e => draw(e.target.value));
-    const f = document.getElementById("f-res");
-    if (f) onSubmit(f, async (d, form) => {
-      const file = form.file.files[0] || null;
-      if (!file && !d.url) throw new Error("Please choose a file or paste a link. 请选择文件或粘贴链接。");
-      await API.addResource(c.id, { title: d.title, topic: d.topic, url: d.url, file });
-      toast("Resource added"); reload();
+    if (!teacher) return;
+    const err = document.getElementById("res-err");
+    const up = document.querySelector("#f-up input");
+    up.onchange = async () => {
+      const files = [...up.files]; if (!files.length) return;
+      err.textContent = "";
+      try { for (const [i, f] of files.entries()) { toast(`Uploading ${i + 1}/${files.length}: ${f.name}`); await API.addResource(c.id, { title: f.name, topic: folder, file: f }); } toast("Uploaded 已上传"); reload(); }
+      catch (x) { err.textContent = x.message; }
+    };
+    onSubmit(document.getElementById("f-link"), async d => {
+      let name = d.url; try { const u = new URL(d.url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
+      await API.addResource(c.id, { title: name, topic: folder, url: d.url }); toast("Link added"); reload();
     });
+    const ff = document.getElementById("f-folder");
+    if (ff) onSubmit(ff, async d => { const n = d.name.trim(); if (folders.includes(n)) throw new Error("That folder already exists."); await API.addFolder(c.id, n); toast("Folder created 已创建"); location.hash = `#/class/${c.id}/resources/${encodeURIComponent(n)}`; });
+    const df = document.getElementById("del-folder");
+    if (df) df.onclick = async () => {
+      const inside = all.filter(r => r.topic === folder || (r.kind === "folder" && r.title === folder));
+      if (!confirm(`Delete folder "${folder}" and its ${inside.filter(r => r.kind !== "folder").length} file(s)? This cannot be undone.`)) return;
+      for (const r of inside) await API.deleteResource(c.id, r.id);
+      location.hash = `#/class/${c.id}/resources`;
+    };
   }
-
 
   const fmtDue = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   function dueLabel(iso) {

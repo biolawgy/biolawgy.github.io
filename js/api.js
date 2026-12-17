@@ -137,6 +137,7 @@
         save();
       },
       async deleteResource(cid, id) { mustTeach(cid); db.resources = db.resources.filter(r => r.id !== id); save(); },
+      async addFolder(cid, name) { mustTeach(cid); db.resources.push({ id: uid(), class_id: cid, title: name, topic: "", kind: "folder", url: "", created_at: now() }); save(); },
 
       async listDeadlines(cid) { return (db.deadlines ||= []).filter(d => d.class_id === cid).sort((a, b) => a.due_at.localeCompare(b.due_at)); },
       async addDeadline(cid, { title, details, due_at }) { mustTeach(cid); (db.deadlines ||= []).push({ id: uid(), class_id: cid, title, details, due_at, created_at: now() }); save(); },
@@ -217,6 +218,10 @@
           kind = "file";
         }
         ok(await sb.from("resources").insert({ class_id: cid, title, topic, kind, url: link, path, file_name: file ? file.name : null }));
+      },
+      async addFolder(cid, name) {
+        const { error } = await sb.from("resources").insert({ class_id: cid, title: name, topic: "", kind: "folder", url: "" });
+        if (error) throw new Error(/kind_check|violates check/i.test(error.message) ? "Please run supabase/fixes/05-resource-folders.sql in Supabase first." : error.message);
       },
       async listDeadlines(cid) {
         const { data, error } = await sb.from("deadlines").select("*").eq("class_id", cid).order("due_at");
