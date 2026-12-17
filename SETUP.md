@@ -1,11 +1,11 @@
-# BioLawgy setup guide (step by step)
+# Biolawgy setup guide (step by step)
 
 There are **3 parts**. Do them in order. Each step says exactly what to click.
 You only do this **once**. Total time: about 20–30 minutes.
 
 | Part | What it does | Time |
 |---|---|---|
-| A. Turn on the website | Puts BioLawgy on the internet (demo mode) | 3 min |
+| A. Turn on the website | Puts Biolawgy on the internet (demo mode) | 3 min |
 | B. Make a Supabase project | Gives logins, a database and file storage | 15 min |
 | C. Send me two codes | I connect the website to Supabase | 2 min |
 
@@ -21,7 +21,7 @@ You only do this **once**. Total time: about 20–30 minutes.
 6. Click **Save**.
 7. Wait **2 minutes**. Refresh the page. At the top you will see:
    *"Your site is live at https://yhlaw1011.github.io/biolawgy/"*
-8. Click that link. You should see BioLawgy with a yellow **"Demo mode"** bar. ✅
+8. Click that link. You should see Biolawgy with a yellow **"Demo mode"** bar. ✅
 
 ---
 
@@ -33,7 +33,7 @@ You only do this **once**. Total time: about 20–30 minutes.
 3. If GitHub asks *"Authorize Supabase?"*, click **Authorize**.
 
 ### B2. Create the project
-1. You see **"Create a new organization"**. Name: `BioLawgy`. Type: **Personal**. Plan: **Free - $0/month**. Click **Create organization**.
+1. You see **"Create a new organization"**. Name: `Biolawgy`. Type: **Personal**. Plan: **Free - $0/month**. Click **Create organization**.
 2. You see **"Create a new project"**. Fill in:
    - **Project name:** `biolawgy`
    - **Database Password:** click **"Generate a password"**, then **copy it and save it** somewhere (e.g. Notes app). You rarely need it, but don't lose it.

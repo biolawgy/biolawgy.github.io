@@ -1,4 +1,4 @@
-# BioLawgy (ClassHub) — my class learning platform
+# Biolawgy (ClassHub) — my class learning platform
 
 A free, simple learning platform for my classes. Each class has its own page.
 

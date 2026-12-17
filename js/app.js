@@ -126,23 +126,36 @@
     10:["🦠","#32ade6","#30d158"],11:["🛡️","#5e5ce6","#bf5af2"],12:["⚡","#ff9f0a","#ffd60a"],13:["☀️","#ffd60a","#30d158"],14:["🌡️","#ff375f","#5e5ce6"],
     15:["🧠","#bf5af2","#0a84ff"],16:["👪","#ff9f0a","#bf5af2"],17:["🐦","#30d158","#0a84ff"],18:["🌍","#0a84ff","#30d158"],19:["✂️","#5e5ce6","#ff375f"]};
   const unitName = n => (CFG.TOPICS.find(t => parseInt(t) === n) || "Unit " + n).replace(/^\d+\s*/, "");
-  // Same "term of the day" for everyone; Shuffle picks a random one.
-  function dayIndex() { const d = new Date(); const k = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate(); return (k * 2654435761 % 4294967296) % KEY_TERMS.length; }
   const tileH = (ic, col, title) => `<div class="tile-h"><span class="ic" style="background:${col}">${ic}</span>${title}</div>`;
-  function photoFor(u) { const m = (window.BG_PHOTOS || []).filter(p => p.units.includes(u)); return m.length ? m[Math.floor(Math.random() * m.length)] : null; }
   function keyTermHTML(i) {
     const [u, en, zh, def] = KEY_TERMS[i];
-    const [emo, c1, c2] = UNIT_LOOK[u] || ["📘", "#5e5ce6", "#64d2ff"];
-    const ph = photoFor(u);
+    const [emo] = UNIT_LOOK[u] || ["📘"];
     BG.forUnit(u);
-    return `<div class="card span2" id="kt">${tileH("Aa", "linear-gradient(145deg,#5e5ce6,#bf5af2)", "Key term of the day 每日关键词")}
-        <div class="kicker">Unit ${u} · ${esc(unitName(u))}</div>
-        <div class="kt-term">${esc(en)}</div><div class="kt-zh">${esc(zh)}</div><div class="kt-def">${esc(def)}</div>
-        <div class="kt-foot"><span class="small muted">${KEY_TERMS.length} terms · Units 1–19</span><button class="ghost" id="kt-next">↻ Shuffle 换一个</button></div></div>
-      <div class="card unit-tile" style="background:${ph ? `linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.6)),url('${ph.src}')` : `linear-gradient(145deg,${c1},${c2})`}">
-        <span class="emoji">${ph ? "" : emo}</span>
-        <div><div class="num">Unit ${u}</div><div class="name">${esc(ph ? ph.name : unitName(u))}</div></div></div>`;
+    return `${tileH("Aa", "linear-gradient(145deg,#5e5ce6,#bf5af2)", "Term of the day 每日关键词")}
+        <div class="kt-term">${esc(en)}</div><div class="kt-zh zh">${esc(zh)}</div><div class="kt-def">${esc(def)}</div>
+        <div class="kt-foot"><span class="unit-pill">${emo} Unit ${u} · ${esc(unitName(u))}</span></div>`;
   }
+
+  // ---- tile sizes (saved per user in this browser) ----
+  const SIZES = [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2]];
+  const DEFAULT_SIZE = { kt: 1, today: 0, ann: 1, classes: 0, new: 0 };
+  const sizeKey = () => "biolawgy_tiles_" + (me ? me.id : "");
+  const loadSizes = () => { try { return JSON.parse(localStorage.getItem(sizeKey())) || {}; } catch { return {}; } };
+  function tile(id, inner, extraClass = "") {
+    const saved = loadSizes(); const k = saved[id] ?? DEFAULT_SIZE[id] ?? 0; const [w, h] = SIZES[k];
+    return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="grid-column:span ${w};grid-row:span ${h}">
+      <button class="resize" title="Change size 改变大小" data-size="${k}">⤢</button>${inner}</div>`;
+  }
+  function bindResize() {
+    $app.querySelectorAll(".tile .resize").forEach(b => b.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      const t = b.closest(".tile"); const k = (+b.dataset.size + 1) % SIZES.length; const [w, h] = SIZES[k];
+      b.dataset.size = k; t.style.gridColumn = `span ${w}`; t.style.gridRow = `span ${h}`;
+      const all = loadSizes(); all[t.dataset.tile] = k; localStorage.setItem(sizeKey(), JSON.stringify(all));
+      toast(`Size ${w}×${h} saved 已保存`);
+    });
+  }
+
   async function viewDashboard() {
     const classes = await API.listClasses();
     const per = await Promise.all(classes.map(async c => ({ c, slots: await API.listTimetable(c.id), ann: await API.listAnnouncements(c.id) })));
@@ -153,33 +166,42 @@
     const greet = hour < 12 ? ["Good morning", "早上好"] : hour < 18 ? ["Good afternoon", "下午好"] : ["Good evening", "晚上好"];
     const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
     const nextOf = c => { const s = per.find(p => p.c.id === c.id).slots.slice().sort((a, b) => ((a.day - todayNum() + 7) % 7) - ((b.day - todayNum() + 7) % 7) || a.start_time.localeCompare(b.start_time))[0]; return s ? `${DAYS[s.day][0]} ${s.start_time} · ${s.room}` : "No lessons set"; };
-    let kt = dayIndex();
+    const kt = Math.floor(Math.random() * KEY_TERMS.length); // new term on every refresh
+    const classCard = c => `<a class="card class-card" href="#/class/${esc(c.id)}">${tileH("🧬", "#30d158", esc(c.name))}
+        <div class="kicker">Next · ${esc(nextOf(c))}</div>
+        ${isTeacherOf(c) ? `<div class="small muted">Join code <span class="code">${esc(c.code)}</span></div>` : `<div class="small muted">Open class 进入 →</div>`}</a>`;
+    const folder = `<button class="folder" id="open-folder" type="button">
+        <span class="folder-grid">${classes.slice(0, 9).map(c => `<span class="mini">${esc(c.name.split(" ")[0])}</span>`).join("")}</span></button>
+        <div class="folder-label">My classes 我的班级 · ${classes.length}</div>`;
 
     $app.innerHTML = `
-      <div class="home-head onphoto"><div class="avatar">${esc(me.full_name.replace(/^(Mr|Ms|Mrs|Dr)\.?\s+/i, "").charAt(0).toUpperCase())}</div>
+      <div class="home-head onphoto">
         <div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div><div class="muted">${esc(dateStr)} · ${today.length} lesson(s) today</div></div>
       <div class="bento">
-        <div id="kt-wrap" style="display:contents">${keyTermHTML(kt)}</div>
-        <div class="card">${tileH("📅", "#ff3b30", "Today 今天")}
-          ${today.length ? today.map(s => `<div class="li"><span>${esc(s.start_time)} <b>${esc(s.cls.name)}</b></span><span class="tag">${esc(s.room)}</span></div>`).join("") : `<p class="muted">No lessons today. 今天没有课。</p>`}</div>
-        <div class="card span2">${tileH("📣", "#ff9f0a", "Announcements 公告")}
-          ${anns.length ? anns.map(a => `<a class="li" style="text-decoration:none;color:inherit" href="#/class/${esc(a.cls.id)}"><span>${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></span><span class="muted small">${esc(a.cls.name)}</span></a>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}</div>
-        ${classes.map(c => `<a class="card class-card" href="#/class/${esc(c.id)}">${tileH("🧬", "#30d158", "Class 班级")}<div class="kicker">Next · ${esc(nextOf(c))}</div>
-            <div style="font-size:1.25rem;font-weight:700">${esc(c.name)}</div>
-            ${isTeacherOf(c) ? `<div class="small muted" style="margin-top:.4rem">Join code <span class="code">${esc(c.code)}</span></div>` : `<div class="small muted" style="margin-top:.4rem">Open class 进入 →</div>`}</a>`).join("")}
-        <div class="card">${teacher ? `
+        ${tile("kt", keyTermHTML(kt))}
+        ${tile("today", `${tileH("📅", "#ff3b30", "Today 今天")}
+          ${today.length ? today.map(s => `<div class="li"><span>${esc(s.start_time)} <b>${esc(s.cls.name)}</b></span><span class="tag">${esc(s.room)}</span></div>`).join("") : `<p class="muted">No lessons today. 今天没有课。</p>`}`)}
+        ${tile("ann", `${tileH("📣", "#ff9f0a", "Announcements 公告")}
+          ${anns.length ? anns.map(a => `<a class="li" style="text-decoration:none;color:inherit" href="#/class/${esc(a.cls.id)}"><span>${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></span><span class="muted small">${esc(a.cls.name)}</span></a>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}`)}
+        ${teacher ? tile("classes", folder, "folder-tile") : classes.map(c => tile("class-" + c.id, classCard(c).replace(/^<a class="card class-card"/, '<a class="class-link"'))).join("")}
+        ${tile("new", teacher ? `
           ${tileH("＋", "#0a84ff", "New class 创建班级")}
           <form id="f-new"><input name="name" required placeholder="e.g. AS Biology 12B"><div class="actions" style="margin-top:.6rem"><button type="submit">Create 创建</button></div><p class="error"></p></form>
         ` : `
           ${tileH("＋", "#0a84ff", "Join a class 加入班级")}
           <form id="f-join"><input name="code" required placeholder="Class code 班级代码" style="text-transform:uppercase"><div class="actions" style="margin-top:.6rem"><button type="submit">Join 加入</button></div><p class="error"></p></form>
-        `}</div>
+        `)}
+      </div>
+      <div class="folder-overlay" id="folder-ov" hidden>
+        <div class="folder-open"><div class="folder-title">My classes 我的班级</div>
+          <div class="folder-items">${classes.map(classCard).join("") || `<p class="muted">No classes yet.</p>`}</div></div>
       </div>`;
-    const bindKT = () => document.getElementById("kt-next").onclick = () => {
-      let n; do { n = Math.floor(Math.random() * KEY_TERMS.length); } while (n === kt && KEY_TERMS.length > 1);
-      kt = n; document.getElementById("kt-wrap").innerHTML = keyTermHTML(kt); bindKT();
-    };
-    bindKT();
+    bindResize();
+    const ov = document.getElementById("folder-ov"), of = document.getElementById("open-folder");
+    if (of) of.onclick = () => { ov.hidden = false; requestAnimationFrame(() => ov.classList.add("show")); };
+    const closeFolder = () => { ov.classList.remove("show"); setTimeout(() => ov.hidden = true, 250); };
+    ov.onclick = e => { if (e.target === ov) closeFolder(); };
+    document.onkeydown = e => { if (e.key === "Escape" && !ov.hidden) closeFolder(); };
     const fn = document.getElementById("f-new");
     if (fn) onSubmit(fn, async d => { const c = await API.createClass(d.name.trim()); toast("Class created. Code: " + c.code); location.hash = "#/class/" + c.id; });
     const fj = document.getElementById("f-join");
