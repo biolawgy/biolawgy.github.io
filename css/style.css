@@ -304,3 +304,13 @@ details summary { color: #fff; }
   background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-left: 3px solid #30d158; }
 .cls-chip:hover { background: rgba(255,255,255,.22); }
 [data-tile=classes] { overflow: hidden; }
+/* resources: drag to folders + upload progress */
+.res[draggable="true"]{cursor:grab}
+.res.dragging{opacity:.4}
+.fold.drop-on,.crumbs a.drop-on{outline:2px solid #0a84ff;background:rgba(10,132,255,.28)!important;transform:scale(1.04)}
+.drop-zone{outline:2px dashed #0a84ff;outline-offset:6px;border-radius:14px}
+.up-row{display:flex;align-items:center;gap:.6rem;margin:.35rem 0}
+.up-n{flex:0 1 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up-bar{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}
+.up-bar i{display:block;height:100%;width:0;background:#30d158;transition:width .2s}
+.up-p{min-width:5.5em;text-align:right}

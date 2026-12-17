@@ -355,19 +355,20 @@
       const fl = folder ? [] : folders.filter(f => !q || f.toLowerCase().includes(q));
       const fi = q ? all.filter(r => r.kind !== "folder" && r.title.toLowerCase().includes(q) && (folder ? r.topic === folder : true)) : here;
       document.getElementById("res-list").innerHTML = `
-        ${fl.length ? `<div class="fold-grid">${fl.map(f => `<a class="fold" href="${base}/${encodeURIComponent(f)}"><span class="fold-ic">📁</span><span class="fold-n">${esc(f)}</span><span class="small muted">${count(f)} item(s)</span></a>`).join("")}</div>` : ""}
-        ${fi.length ? `<div class="card">${fi.map(r => `<div class="res">
+        ${fl.length ? `<div class="fold-grid">${fl.map(f => `<a class="fold" data-drop="${esc(f)}" href="${base}/${encodeURIComponent(f)}"><span class="fold-ic">📁</span><span class="fold-n">${esc(f)}</span><span class="small muted">${count(f)} item(s)</span></a>`).join("")}</div>` : ""}
+        ${fi.length ? `<div class="card">${fi.map(r => `<div class="res" ${teacher ? `draggable="true" data-id="${esc(r.id)}"` : ""}>
             <a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener" ${r.url.startsWith("data:") ? `download="${esc(r.file_name || r.title)}"` : ""}><span class="icon">${fileIcon(r)}</span>${esc(r.title)}</a>
             <span class="row">${q && !folder && r.topic ? `<span class="tag">${esc(r.topic)}</span>` : ""}<span class="small muted">${new Date(r.created_at).toLocaleDateString()}</span>
             ${teacher ? `<button class="danger" data-del="${esc(r.id)}">Delete</button>` : ""}</span></div>`).join("")}</div>`
           : (!fl.length ? `<p class="muted">${folder ? "This folder is empty. 文件夹是空的。" : "No resources yet. 还没有资料。"}</p>` : "")}`;
+      if (teacher) bindDrag();
       document.querySelectorAll("#res-list [data-del]").forEach(b => b.onclick = async () => {
         if (!confirm("Delete this file?")) return; await API.deleteResource(c.id, b.dataset.del); reload();
       });
     };
     pane.innerHTML = `
       <div class="res-bar">
-        <div class="crumbs"><a href="${base}">📚 All resources 全部资料</a>${folder ? ` <span class="muted">›</span> <b>📁 ${esc(folder)}</b>` : ""}</div>
+        <div class="crumbs"><a href="${base}" data-drop="">📚 All resources 全部资料</a>${folder ? ` <span class="muted">›</span> <b>📁 ${esc(folder)}</b>` : ""}</div>
         <input class="search" id="res-q" placeholder="Search 搜索…">
       </div>
       ${teacher ? `<div class="card res-tools">
@@ -377,19 +378,49 @@
         ${folder
           ? `<button class="danger" id="del-folder">Delete folder 删除文件夹</button>`
           : `<form id="f-folder" class="row"><input name="name" required placeholder="New folder name 新文件夹" style="flex:1;min-width:200px"><button type="submit" class="ghost">📁 New folder 新建</button></form>`}
+        <div id="up-prog"></div>
+        <p class="small muted" style="margin:.3rem 0 0">Tip: drag files onto a folder to move them, or drop files from your computer here. 拖动文件到文件夹。</p>
         <p class="error" id="res-err"></p></div>` : ""}
       <div id="res-list"></div>`;
+    function bindDrag() {
+      pane.querySelectorAll(".res[draggable]").forEach(el => {
+        el.ondragstart = e => { e.dataTransfer.setData("text/res-id", el.dataset.id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); };
+        el.ondragend = () => el.classList.remove("dragging");
+      });
+      pane.querySelectorAll("[data-drop]").forEach(t => {
+        const dest = t.dataset.drop;
+        t.ondragover = e => { if (dest === folder && !e.dataTransfer.types.includes("Files")) return; e.preventDefault(); e.stopPropagation(); t.classList.add("drop-on"); };
+        t.ondragleave = () => t.classList.remove("drop-on");
+        t.ondrop = async e => {
+          e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-on");
+          const id = e.dataTransfer.getData("text/res-id");
+          if (id) { await API.moveResource(c.id, id, dest); toast(`Moved to ${dest || "All resources"} 已移动`); reload(); }
+          else if (e.dataTransfer.files.length) upload([...e.dataTransfer.files], dest);
+        };
+      });
+    }
+    async function upload(files, dest) {
+      const box = document.getElementById("up-prog"); err.textContent = "";
+      box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
+      try {
+        for (const [i, f] of files.entries()) {
+          const set = p => { document.getElementById("upb" + i).style.width = Math.round(p * 100) + "%"; document.getElementById("upp" + i).textContent = Math.round(p * 100) + "%"; };
+          set(0);
+          await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set });
+          set(1); document.getElementById("upp" + i).textContent = "✓ done 完成";
+        }
+        toast("Uploaded 已上传"); setTimeout(reload, 600);
+      } catch (x) { err.textContent = x.message; }
+    }
     draw("");
     document.getElementById("res-q").addEventListener("input", e => draw(e.target.value));
     if (!teacher) return;
     const err = document.getElementById("res-err");
     const up = document.querySelector("#f-up input");
-    up.onchange = async () => {
-      const files = [...up.files]; if (!files.length) return;
-      err.textContent = "";
-      try { for (const [i, f] of files.entries()) { toast(`Uploading ${i + 1}/${files.length}: ${f.name}`); await API.addResource(c.id, { title: f.name, topic: folder, file: f }); } toast("Uploaded 已上传"); reload(); }
-      catch (x) { err.textContent = x.message; }
-    };
+    up.onchange = () => { const files = [...up.files]; if (files.length) upload(files, folder); };
+    pane.ondragover = e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); pane.classList.add("drop-zone"); } };
+    pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove("drop-zone"); };
+    pane.ondrop = e => { pane.classList.remove("drop-zone"); if (e.dataTransfer.files.length) { e.preventDefault(); upload([...e.dataTransfer.files], folder); } };
     onSubmit(document.getElementById("f-link"), async d => {
       let name = d.url; try { const u = new URL(d.url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
       await API.addResource(c.id, { title: name, topic: folder, url: d.url }); toast("Link added"); reload();
