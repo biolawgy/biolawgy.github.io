@@ -64,8 +64,15 @@
   function viewAuth(tab = "login") {
     const demo = API.mode === "demo";
     $app.innerHTML = `
+      <div class="auth-wrap">
+      <div class="auth-hero onphoto">
+        <div class="kicker" style="color:rgba(255,255,255,.85)">A Level Biology 9700</div>
+        <h1>Biology.<br>Made clear.</h1>
+        <p>Your lessons, notes, key terms and announcements in one place.<br>课程、笔记、关键词和公告，一站搞定。</p>
+        <div class="feat"><span>🗓️ Timetable 课程表</span><span>📚 Resources 资料</span><span>📣 Announcements 公告</span><span>🔤 Key terms 关键词</span></div>
+      </div>
       <div class="auth card">
-        <h1>${T("Welcome", "欢迎")}</h1>
+        <h2 style="font-size:1.5rem">${T("Welcome", "欢迎")}</h2>
         <div class="tabs">
           <a href="javascript:void 0" data-tab="login" class="${tab === "login" ? "active" : ""}">${T("Log in", "登录")}</a>
           <a href="javascript:void 0" data-tab="signup" class="${tab === "signup" ? "active" : ""}">${T("New student", "学生注册")}</a>
@@ -89,7 +96,7 @@
           <div class="actions"><button type="submit">${T("Create account", "注册")}</button></div>
           <p class="error"></p>
         </form>`}
-      </div>`;
+      </div></div>`;
     $app.querySelectorAll("[data-tab]").forEach(a => a.onclick = () => viewAuth(a.dataset.tab));
     const fl = document.getElementById("f-login");
     if (fl) onSubmit(fl, async d => { await API.signIn(d.login, d.password); route(); });
@@ -143,7 +150,7 @@
     let kt = dayIndex();
 
     $app.innerHTML = `
-      <div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
+      <div class="hello onphoto">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
       <div class="bento">
         <div id="kt-wrap" style="display:contents">${keyTermHTML(kt)}</div>
         <div class="card"><div class="kicker">Today · ${esc(dateStr)} 今天</div>
@@ -184,10 +191,16 @@
     const c = await API.getClass(id);
     const teacher = isTeacherOf(c);
     if (!TABS.some(t => t[0] === tab && (!t[3] || teacher))) tab = "announcements";
+    const slots = await API.listTimetable(c.id);
+    const nx = slots.slice().sort((a, b) => ((a.day - todayNum() + 7) % 7) - ((b.day - todayNum() + 7) % 7) || a.start_time.localeCompare(b.start_time))[0];
+    const nextLesson = nx ? `Next lesson 下一节课: ${DAYS[nx.day][0]} ${nx.start_time}–${nx.end_time} · ${nx.room}` : "No lessons in the timetable yet.";
     $app.innerHTML = `
-      <p class="small"><a href="#/">← ${T("All classes", "所有班级")}</a></p>
-      <div class="spread"><h1>${esc(c.name)}</h1>
-        ${teacher ? `<span class="small muted">Join code 班级代码: <span class="code">${esc(c.code)}</span></span>` : ""}</div>
+      <div class="card class-hero">
+        <div><a href="#/" class="small">← ${T("All classes", "所有班级")}</a>
+          <h1>${esc(c.name)}</h1>
+          <div class="muted">${esc(nextLesson)}</div></div>
+        ${teacher ? `<div class="stat"><div class="kicker">Join code 班级代码</div><span class="code" style="font-size:1.3rem">${esc(c.code)}</span></div>` : ""}
+      </div>
       <nav class="tabs">${TABS.filter(t => !t[3] || teacher).map(t =>
         `<a href="#/class/${esc(id)}/${t[0]}" class="${t[0] === tab ? "active" : ""}">${T(t[1], t[2])}</a>`).join("")}</nav>
       <section id="pane"></section>`;
@@ -315,5 +328,7 @@
     };
   }
 
+  BG.apply();
+  document.getElementById("bg-chip").onclick = () => BG.next();
   API.init().then(route);
 })();
