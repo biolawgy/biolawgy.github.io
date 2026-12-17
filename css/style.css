@@ -297,3 +297,10 @@ details summary { color: #fff; }
 .res-bar .search { background: rgba(255,255,255,.1) !important; color: #fff; }
 .res-tools > button { align-self: flex-start; }
 .res-tools .error { min-height: 0; margin: 0; }
+.add-cls { margin-left: auto; width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 1.1rem; line-height: 1; background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.3); }
+.add-cls:hover { background: rgba(255,255,255,.3); }
+.cls-fit { display: flex; flex-wrap: wrap; gap: .4em; align-content: flex-start; }
+.cls-chip { padding: .35em .8em; border-radius: 999px; text-decoration: none; color: #fff; font-weight: 600; white-space: nowrap;
+  background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-left: 3px solid #30d158; }
+.cls-chip:hover { background: rgba(255,255,255,.22); }
+[data-tile=classes] { overflow: hidden; }

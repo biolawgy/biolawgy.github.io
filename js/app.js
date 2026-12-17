@@ -139,7 +139,7 @@
   // ---- tiles: drag the corner to resize; saved per user in this browser ----
   // Grid: 12 columns wide, height in 8px steps (fine, free resizing). Sizes are [columns, rows].
   const ROW = 8, GAP = 16;
-  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 38], classes: [8, 30], new: [4, 24], due: [4, 34] };
+  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 38], classes: [8, 20], new: [4, 24], due: [4, 34] };
   const sizeKey = () => "biolawgy_tiles3_" + (me ? me.id : "");
   const loadSizes = () => { try { return JSON.parse(localStorage.getItem(sizeKey())) || {}; } catch { return {}; } };
   function tile(id, inner, extraClass = "") {
@@ -159,15 +159,23 @@
       const move = ev => {
         w = Math.max(2, Math.min(cols, Math.round((ev.clientX - r0.left + gap) / (colW + gap))));
         h = Math.max(12, Math.min(150, Math.round((ev.clientY - r0.top + GAP) / ROW)));
-        t.style.gridColumn = `span ${w}`; t.style.gridRow = `span ${h}`;
+        t.style.gridColumn = `span ${w}`; t.style.gridRow = `span ${h}`; fitClasses();
       };
       const up = () => {
         g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); t.classList.remove("resizing");
-        const all = loadSizes(); all[t.dataset.tile] = [w, h]; localStorage.setItem(sizeKey(), JSON.stringify(all)); toast("Size saved 已保存");
+        const all = loadSizes(); all[t.dataset.tile] = [w, h]; localStorage.setItem(sizeKey(), JSON.stringify(all)); toast("Size saved 已保存"); fitClasses();
       };
       g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
     }));
   }
+  // Shrink the class names until they all fit inside the Classes panel.
+  function fitClasses() {
+    const box = document.querySelector("[data-tile=classes]"), fit = box && box.querySelector(".cls-fit"); if (!fit) return;
+    let size = 18; fit.style.fontSize = size + "px";
+    const avail = () => box.clientHeight - fit.offsetTop - 18;
+    while (size > 6 && fit.scrollHeight > avail() - 4) { size -= 0.5; fit.style.fontSize = size + "px"; }
+  }
+  new ResizeObserver(() => fitClasses()).observe(document.body);
   const clsLink = c => `<a class="cls-link" href="#/class/${esc(c.id)}">${esc(c.name)}</a>`;
 
   // ---- calendar tile: Day / Week, like Apple Calendar ----
@@ -234,23 +242,22 @@
           ${teacher ? `<p class="small muted" style="margin-top:.6rem">Add deadlines in a class → Deadlines tab. 在班级的“截止日期”中添加。</p>` : ""}`)}
         ${teacher ? "" : tile("ann", `${tileH("📣", "#ff9f0a", "Announcements 公告")}
           ${anns.length ? anns.map(a => `<div class="li"><a href="#/class/${esc(a.cls.id)}" style="color:inherit;text-decoration:none">${a.pinned ? "📌 " : ""}<b>${esc(a.title)}</b></a>${clsLink(a.cls)}</div>`).join("") : `<p class="muted">No announcements yet. 暂无公告。</p>`}`)}
-        ${tile("classes", `${tileH("🧬", "#30d158", "Classes 班级")}
-          <div class="cls-grid">${classes.map(c => `<a class="cls-item" href="#/class/${esc(c.id)}"><b>${esc(c.name)}</b>
-            <span class="small muted">Next · ${esc(nextOf(c))}</span>
-            ${isTeacherOf(c) ? `<span class="small muted">Join code <span class="code">${esc(c.code)}</span></span>` : ""}</a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}</div>
-          ${teacher
-            ? `<form id="f-new" class="cls-form"><input name="name" required placeholder="New class name 新班级名称"><button type="submit">＋ Create 创建</button><p class="error"></p></form>`
-            : `<form id="f-join" class="cls-form"><input name="code" required placeholder="Class code 班级代码" style="text-transform:uppercase"><button type="submit">＋ Join 加入</button><p class="error"></p></form>`}`)}
+        ${tile("classes", `<div class="tile-h"><span class="ic" style="background:#30d158">🧬</span>Classes 班级
+            <button class="add-cls" id="add-cls" title="${teacher ? "Create a class 创建班级" : "Join a class 加入班级"}">＋</button></div>
+          <div class="cls-fit">${classes.map(c => `<a class="cls-chip" href="#/class/${esc(c.id)}">${esc(c.name)}</a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}</div>`)}
       </div>`;
     bindResize();
     const bindCal = () => document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
       localStorage.setItem("biolawgy_cal", b.dataset.cal); document.getElementById("cal").innerHTML = calendarHTML(slots, b.dataset.cal, dls); bindCal();
     });
     bindCal();
-    const fn = document.getElementById("f-new");
-    if (fn) onSubmit(fn, async d => { const c = await API.createClass(d.name.trim()); toast("Class created. Code: " + c.code); location.hash = "#/class/" + c.id; });
-    const fj = document.getElementById("f-join");
-    if (fj) onSubmit(fj, async d => { const c = await API.joinClass(d.code); toast("Joined " + c.name); location.hash = "#/class/" + c.id; });
+    document.getElementById("add-cls").onclick = async () => {
+      try {
+        if (teacher) { const n = (prompt("New class name 新班级名称:") || "").trim(); if (!n) return; const c = await API.createClass(n); toast("Class created. Code: " + c.code); location.hash = "#/class/" + c.id; }
+        else { const k = (prompt("Class code 班级代码:") || "").trim(); if (!k) return; const c = await API.joinClass(k); toast("Joined " + c.name); location.hash = "#/class/" + c.id; }
+      } catch (x) { toast(x.message); }
+    };
+    fitClasses();
   }
 
   // --------------------------------------------------------- class page
