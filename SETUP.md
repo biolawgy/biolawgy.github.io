@@ -13,14 +13,14 @@ You only do this **once**. Total time: about 20–30 minutes.
 
 ## Part A — Turn on the website (GitHub Pages)
 
-1. Open this link: **https://github.com/yhlaw1011/biolawgy/settings/pages**
+1. Open this link: **https://github.com/biolawgy/biolawgy.github.io/settings/pages**
 2. Find the heading **"Build and deployment"**.
 3. Under **"Source"**, click the drop-down. Choose **"Deploy from a branch"**.
 4. Under **"Branch"**, click the drop-down that says **"None"**. Choose **"main"**.
 5. The next drop-down should say **"/ (root)"**. Leave it.
 6. Click **Save**.
 7. Wait **2 minutes**. Refresh the page. At the top you will see:
-   *"Your site is live at https://yhlaw1011.github.io/biolawgy/"*
+   *"Your site is live at https://biolawgy.github.io/"*
 8. Click that link. You should see Biolawgy with a yellow **"Demo mode"** bar. ✅
 
 ---
@@ -42,7 +42,7 @@ You only do this **once**. Total time: about 20–30 minutes.
 4. Wait about **2 minutes** while it says *"Setting up project"*.
 
 ### B3. Build the database (copy and paste once)
-1. Open this file in a new tab: **https://github.com/yhlaw1011/biolawgy/blob/main/supabase/schema.sql**
+1. Open this file in a new tab: **https://github.com/biolawgy/biolawgy.github.io/blob/main/supabase/schema.sql**
 2. Click the **copy icon** (two small squares, top right of the code box). This copies everything.
 3. Go back to Supabase. In the **left menu**, click **SQL Editor** (icon looks like `>_`).
 4. Click **"+ New query"** (or you may already see an empty box).
