@@ -3,8 +3,8 @@
 // To go live, paste your Supabase Project URL and anon (public) key here. See README.md.
 window.CLASSHUB_CONFIG = {
   SITE_NAME: "BioLawgy",
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://odterkmacymduuhxgznw.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_HiNzpx3nqwbC3JT_r6tfCQ_eUg7EXEw",
   // Students log in with a student ID. It is turned into a login email with this ending.
   STUDENT_EMAIL_DOMAIN: "students.classhub.app",
   // Suggested topics for resources (A Level Biology 9700). Edit freely.
