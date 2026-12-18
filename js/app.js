@@ -141,24 +141,33 @@
   // ---- Infinite canvas home ("space"): pan by dragging empty space, zoom with pinch / Ctrl+wheel,
   // move panels by their title bar, resize with the corner grip, dock bar jumps to a panel. Layout autosaves.
   const SNAP = 20;
+  const DEFAULT_C = { c_hero: [0, 0, 900, 150], c_main: [0, 170, 900, 640] };
   const DEFAULT_T = { cal: [-380, 0, 360, 460], dash: [0, 0, 620, 300], classes: [0, 320, 620, 140], due: [640, 0, 340, 460] };
   const DEFAULT_S = { kt: [0, 0, 620, 240], cal: [-380, 0, 360, 460], dash: [0, 260, 620, 180], classes: [0, 460, 620, 140], due: [640, 0, 340, 300], ann: [640, 320, 340, 280] };
   const spaceKey = () => "biolawgy_space1_" + (me ? me.id : "");
   const loadBoxes = () => { try { return JSON.parse(localStorage.getItem(spaceKey())) || {}; } catch { return {}; } };
   const saveBox = (id, b) => { const all = loadBoxes(); all[id] = b; localStorage.setItem(spaceKey(), JSON.stringify(all)); };
   const snap = v => Math.round(v / SNAP) * SNAP;
+  let stackY = 0; const narrow = () => innerWidth < 760;
   function tile(id, inner, extraClass = "") {
-    const [x, y, w, h] = loadBoxes()[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id] || [0, 0, 340, 260];
+    const saved = loadBoxes()[id];
+    let phoneBox = null;
+    if (!saved && narrow()) { const d = (DEFAULT_C[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id] || [0, 0, 340, 260]); const hh = id === "c_main" ? 900 : id === "c_hero" ? 230 : Math.min(d[3], 420); phoneBox = [0, stackY, 360, hh]; stackY += hh + 20; }
+    const [x, y, w, h] = phoneBox || saved || (DEFAULT_C[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id]) || [0, 0, 340, 260];
     return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${inner}
       <span class="grip" title="Drag to resize 拖动改变大小"></span></div>`;
   }
   let view = { x: 0, y: 0, z: 1 };
+  const dockHTML = (items, home) => `<div class="dock">${home ? `<button id="d-home" title="Home 首页">🏠</button><span class="dock-sep"></span>` : ""}
+    ${items.map(([id, ic, label]) => `<button data-go="${id}" title="${label}">${ic}</button>`).join("")}<span class="dock-sep"></span>
+    <button id="d-out" title="Zoom out 缩小">−</button><span id="zoom-l" class="small">100%</span><button id="d-in" title="Zoom in 放大">＋</button>
+    <button id="d-fit" title="Show everything 显示全部">⤢</button><button id="d-reset" title="Reset layout 恢复默认">↺</button></div>`;
   function bindSpace() {
     const sp = $app.querySelector(".space"), world = sp && sp.querySelector(".world"); if (!world) return;
     sp.style.top = Math.max(0, $app.getBoundingClientRect().top) + "px";
-    try { view = JSON.parse(localStorage.getItem(spaceKey() + "_view")) || null; } catch { view = null; }
+    try { view = JSON.parse(localStorage.getItem(spaceKey() + "_view" + (sp.dataset.page || ""))) || null; } catch { view = null; }
     const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`; sp.style.setProperty("--gx", view.x + "px"); sp.style.setProperty("--gy", view.y + "px"); sp.style.setProperty("--gs", (SNAP * 2 * view.z) + "px"); const zl = document.getElementById("zoom-l"); if (zl) zl.textContent = Math.round(view.z * 100) + "%"; };
-    const saveView = () => localStorage.setItem(spaceKey() + "_view", JSON.stringify(view));
+    const saveView = () => localStorage.setItem(spaceKey() + "_view" + (sp.dataset.page || ""), JSON.stringify(view));
     const fit = (only) => {
       const ts = only ? [only] : [...world.querySelectorAll(".tile, .home-head")];
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -168,31 +177,39 @@
       view = { z: Math.max(.25, z), x: 0, y: 0 }; view.x = W / 2 - (x0 + x1) / 2 * view.z; view.y = (H) / 2 - (y0 + y1) / 2 * view.z;
       world.classList.add("glide"); apply(); setTimeout(() => world.classList.remove("glide"), 450); saveView();
     };
-    if (!view) fit(); else apply();
-    const zoomAt = (cx, cy, f) => { const r = sp.getBoundingClientRect(); cx -= r.left; cy -= r.top; const z = Math.min(2.5, Math.max(.2, view.z * f)); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); saveView(); };
+    stackY = 0;
+    if (!view) { if (narrow()) { const f = world.querySelector(".tile"); view = { z: (sp.clientWidth - 24) / 360, x: 12, y: 12 - f.offsetTop * (sp.clientWidth - 24) / 360 }; apply(); } else fit(); } else apply();
+    var zoomAt = (cx, cy, f) => { const r = sp.getBoundingClientRect(); cx -= r.left; cy -= r.top; const z = Math.min(2.5, Math.max(.2, view.z * f)); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); saveView(); };
     sp.addEventListener("wheel", e => {
       if (e.target.closest(".tile") && !e.ctrlKey) { const t = e.target.closest(".tile"); if (t.scrollHeight > t.clientHeight) return; }
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * .01));
       else { view.x -= e.deltaX; view.y -= e.deltaY; apply(); saveView(); }
     }, { passive: false });
-    // pan by dragging empty space
+    // pan by dragging empty space (mouse or one finger); pinch with two fingers to zoom
+    const pts = new Map(); let pinch = null, pan = null;
     sp.addEventListener("pointerdown", e => {
       if (e.target !== sp && e.target !== world) return;
-      sp.setPointerCapture(e.pointerId); sp.classList.add("panning");
-      const sx = e.clientX - view.x, sy = e.clientY - view.y;
-      const mv = ev => { view.x = ev.clientX - sx; view.y = ev.clientY - sy; apply(); };
-      const up = () => { sp.removeEventListener("pointermove", mv); sp.removeEventListener("pointerup", up); sp.classList.remove("panning"); saveView(); };
-      sp.addEventListener("pointermove", mv); sp.addEventListener("pointerup", up);
+      sp.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); sp.classList.add("panning");
+      if (pts.size === 1) pan = [e.clientX - view.x, e.clientY - view.y];
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; pan = null; }
     });
+    sp.addEventListener("pointermove", e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (pinch.z * d / pinch.d) / view.z); }
+      else if (pan) { view.x = e.clientX - pan[0]; view.y = e.clientY - pan[1]; apply(); }
+    });
+    const end = e => { if (!pts.delete(e.pointerId)) return; if (pts.size < 2) pinch = null; if (pts.size === 1) { const [q] = [...pts.values()]; pan = [q[0] - view.x, q[1] - view.y]; } if (!pts.size) { pan = null; sp.classList.remove("panning"); saveView(); } };
+    sp.addEventListener("pointerup", end); sp.addEventListener("pointercancel", end);
     let topZ = 5;
     world.querySelectorAll(".tile").forEach(t => {
       const id = t.dataset.tile, box = () => [t.offsetLeft, t.offsetTop, t.offsetWidth, t.offsetHeight];
       t.addEventListener("pointerdown", () => { t.style.zIndex = ++topZ; });
       // move by title bar
-      const h = t.querySelector(".tile-h");
-      if (h) h.addEventListener("pointerdown", e => {
-        if (e.target.closest("button, a, input")) return;
+      const h = t;
+      h.addEventListener("pointerdown", e => {
+        if (e.target.closest("button, a, input, textarea, select, label, summary, .grip, [draggable=true]")) return;
+        if (e.target !== t && !e.target.closest(".tile-h, .drag-h")) return;
         e.preventDefault(); h.setPointerCapture(e.pointerId); t.classList.add("moving");
         const sx = e.clientX, sy = e.clientY, ox = t.offsetLeft, oy = t.offsetTop;
         const mv = ev => { t.style.left = snap(ox + (ev.clientX - sx) / view.z) + "px"; t.style.top = snap(oy + (ev.clientY - sy) / view.z) + "px"; };
@@ -214,7 +231,8 @@
     dock.querySelector("#d-fit").onclick = () => fit();
     dock.querySelector("#d-in").onclick = () => { const r = sp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.2); };
     dock.querySelector("#d-out").onclick = () => { const r = sp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.2); };
-    dock.querySelector("#d-reset").onclick = () => { if (!confirm("Reset the layout to default? 恢复默认布局？")) return; localStorage.removeItem(spaceKey()); localStorage.removeItem(spaceKey() + "_view"); route(); };
+    const home = dock.querySelector("#d-home"); if (home) home.onclick = () => { location.hash = "#/"; };
+    dock.querySelector("#d-reset").onclick = () => { if (!confirm("Reset the layout to default? 恢复默认布局？")) return; localStorage.removeItem(spaceKey()); localStorage.removeItem(spaceKey() + "_view" + (sp.dataset.page || "")); route(); };
   }
   // Shrink the class names until they all fit inside the Classes panel.
   function fitClasses() {
@@ -278,9 +296,8 @@
          <div class="stats">${stat(classes.length, "Classes 班级")}${stat(slots.length, "Lessons / week 每周课时")}${stat(per.reduce((a, p) => a + p.res.filter(r => Date.parse(r.created_at) > week).length, 0), "New resources (7 days) 新资料")}${stat(per.reduce((a, p) => a + p.ann.filter(x => Date.parse(x.created_at) > week).length, 0), "New announcements 新公告")}</div>`;
 
 
-    const dockBtn = (id, ic, label) => `<button data-go="${id}" title="${label}">${ic}</button>`;
     $app.innerHTML = `<div class="space"><div class="world">
-      <div class="home-head" style="left:0;top:-130px"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
+      <div class="home-head" style="left:0;top:-130px;${innerWidth < 760 ? "width:360px" : ""}"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
         <div class="muted">${esc(dateStr)} · ${today.length} lesson(s) today</div></div>
         ${teacher ? "" : tile("kt", keyTermHTML(kt))}
         ${tile("cal", `<div id="cal">${calendarHTML(slots, calMode, dls)}</div>`)}
@@ -294,12 +311,7 @@
             <button class="add-cls" id="add-cls" title="${teacher ? "Create a class 创建班级" : "Join a class 加入班级"}">＋</button></div>
           <div class="cls-fit">${classes.map(c => `<a class="cls-chip" href="#/class/${esc(c.id)}">${esc(c.name)}</a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}</div>`)}
       </div>
-      <div class="dock">
-        ${teacher ? "" : dockBtn("kt", "💡", "Term of the day")}${dockBtn("cal", "📅", "Calendar")}${dockBtn("dash", "📊", "Dashboard")}${dockBtn("due", "⏰", "Due soon")}${teacher ? "" : dockBtn("ann", "📣", "Announcements")}${dockBtn("classes", "🧬", "Classes")}
-        <span class="dock-sep"></span>
-        <button id="d-out" title="Zoom out 缩小">−</button><span id="zoom-l" class="small">100%</span><button id="d-in" title="Zoom in 放大">＋</button>
-        <button id="d-fit" title="Show everything 显示全部">⤢</button><button id="d-reset" title="Reset layout 恢复默认">↺</button>
-      </div></div>`;
+      ${dockHTML([...(teacher ? [] : [["kt", "💡", "Term of the day"]]), ["cal", "📅", "Calendar"], ["dash", "📊", "Dashboard"], ["due", "⏰", "Due soon"], ...(teacher ? [] : [["ann", "📣", "Announcements"]]), ["classes", "🧬", "Classes"]])}</div>`;
     document.body.classList.add("in-space");
     bindSpace();
     const bindCal = () => document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
@@ -331,16 +343,19 @@
     const slots = await API.listTimetable(c.id);
     const nx = slots.slice().sort((a, b) => ((a.day - todayNum() + 7) % 7) - ((b.day - todayNum() + 7) % 7) || a.start_time.localeCompare(b.start_time))[0];
     const nextLesson = nx ? `Next lesson 下一节课: ${DAYS[nx.day][0]} ${nx.start_time}–${nx.end_time} · ${nx.room}` : "No lessons in the timetable yet.";
-    $app.innerHTML = `
-      <div class="card class-hero">
+    $app.innerHTML = `<div class="space" data-page="class"><div class="world">
+      ${tile("c_hero", `<div class="class-hero drag-h">
         <div><a href="#/" class="small">← ${T("All classes", "所有班级")}</a>
           <h1>${esc(c.name)}</h1>
           <div class="muted">${esc(nextLesson)}</div></div>
         ${teacher ? `<div class="stat"><div class="kicker">Join code 班级代码</div><span class="code" style="font-size:1.3rem">${esc(c.code)}</span></div>` : ""}
-      </div>
-      <nav class="tabs">${TABS.filter(t => !t[3] || teacher).map(t =>
+      </div>`, "hero-tile")}
+      ${tile("c_main", `<nav class="tabs drag-h">${TABS.filter(t => !t[3] || teacher).map(t =>
         `<a href="#/class/${esc(id)}/${t[0]}" class="${t[0] === tab ? "active" : ""}">${T(t[1], t[2])}</a>`).join("")}</nav>
-      <section id="pane"></section>`;
+      <section id="pane"></section>`, "main-tile")}
+      </div>${dockHTML([["c_hero", "🧬", "Class"], ["c_main", "📚", "Content"]], true)}</div>`;
+    document.body.classList.add("in-space");
+    bindSpace();
     const pane = document.getElementById("pane");
     await ({ announcements: paneAnnouncements, timetable: paneTimetable, resources: paneResources, deadlines: paneDeadlines, students: paneStudents, settings: paneSettings })[tab](c, pane, teacher, sub);
   }
