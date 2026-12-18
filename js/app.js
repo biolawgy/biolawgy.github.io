@@ -47,6 +47,7 @@
   // ------------------------------------------------------------- router
   async function route() {
     try {
+      document.body.classList.remove("in-space");
       me = await API.currentUser();
       navClasses = me ? await API.listClasses() : [];
       renderShell();
@@ -137,36 +138,83 @@
   }
 
   // ---- tiles: drag the corner to resize; saved per user in this browser ----
-  // Grid: 12 columns wide, height in 8px steps (fine, free resizing). Sizes are [columns, rows].
-  const ROW = 8, GAP = 16;
-  const DEFAULT_SIZE = { kt: [8, 26], cal: [4, 54], ann: [8, 24], dash: [8, 38], classes: [8, 20], new: [4, 24], due: [4, 34] };
-  const sizeKey = () => "biolawgy_tiles3_" + (me ? me.id : "");
-  const loadSizes = () => { try { return JSON.parse(localStorage.getItem(sizeKey())) || {}; } catch { return {}; } };
+  // ---- Infinite canvas home ("space"): pan by dragging empty space, zoom with pinch / Ctrl+wheel,
+  // move panels by their title bar, resize with the corner grip, dock bar jumps to a panel. Layout autosaves.
+  const SNAP = 20;
+  const DEFAULT_T = { cal: [-380, 0, 360, 460], dash: [0, 0, 620, 300], classes: [0, 320, 620, 140], due: [640, 0, 340, 460] };
+  const DEFAULT_S = { kt: [0, 0, 620, 240], cal: [-380, 0, 360, 460], dash: [0, 260, 620, 180], classes: [0, 460, 620, 140], due: [640, 0, 340, 300], ann: [640, 320, 340, 280] };
+  const spaceKey = () => "biolawgy_space1_" + (me ? me.id : "");
+  const loadBoxes = () => { try { return JSON.parse(localStorage.getItem(spaceKey())) || {}; } catch { return {}; } };
+  const saveBox = (id, b) => { const all = loadBoxes(); all[id] = b; localStorage.setItem(spaceKey(), JSON.stringify(all)); };
+  const snap = v => Math.round(v / SNAP) * SNAP;
   function tile(id, inner, extraClass = "") {
-    const [w, h] = loadSizes()[id] || DEFAULT_SIZE[id] || [4, 22];
-    return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="grid-column:span ${w};grid-row:span ${h}">${inner}
+    const [x, y, w, h] = loadBoxes()[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id] || [0, 0, 340, 260];
+    return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${inner}
       <span class="grip" title="Drag to resize 拖动改变大小"></span></div>`;
   }
-  function bindResize() {
-    const grid = $app.querySelector(".bento"); if (!grid) return;
-    $app.querySelectorAll(".tile .grip").forEach(g => g.addEventListener("pointerdown", e => {
-      e.preventDefault(); g.setPointerCapture(e.pointerId);
-      const t = g.closest(".tile"), gs = getComputedStyle(grid);
-      const cols = gs.gridTemplateColumns.split(" ").length, gap = parseFloat(gs.columnGap) || GAP;
-      const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
-      const r0 = t.getBoundingClientRect(); t.classList.add("resizing");
-      let w = 4, h = 22;
-      const move = ev => {
-        w = Math.max(2, Math.min(cols, Math.round((ev.clientX - r0.left + gap) / (colW + gap))));
-        h = Math.max(12, Math.min(150, Math.round((ev.clientY - r0.top + GAP) / ROW)));
-        t.style.gridColumn = `span ${w}`; t.style.gridRow = `span ${h}`; fitClasses();
-      };
-      const up = () => {
-        g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); t.classList.remove("resizing");
-        const all = loadSizes(); all[t.dataset.tile] = [w, h]; localStorage.setItem(sizeKey(), JSON.stringify(all)); toast("Size saved 已保存"); fitClasses();
-      };
-      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
-    }));
+  let view = { x: 0, y: 0, z: 1 };
+  function bindSpace() {
+    const sp = $app.querySelector(".space"), world = sp && sp.querySelector(".world"); if (!world) return;
+    sp.style.top = Math.max(0, $app.getBoundingClientRect().top) + "px";
+    try { view = JSON.parse(localStorage.getItem(spaceKey() + "_view")) || null; } catch { view = null; }
+    const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`; sp.style.setProperty("--gx", view.x + "px"); sp.style.setProperty("--gy", view.y + "px"); sp.style.setProperty("--gs", (SNAP * 2 * view.z) + "px"); const zl = document.getElementById("zoom-l"); if (zl) zl.textContent = Math.round(view.z * 100) + "%"; };
+    const saveView = () => localStorage.setItem(spaceKey() + "_view", JSON.stringify(view));
+    const fit = (only) => {
+      const ts = only ? [only] : [...world.querySelectorAll(".tile, .home-head")];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      ts.forEach(t => { x0 = Math.min(x0, t.offsetLeft); y0 = Math.min(y0, t.offsetTop); x1 = Math.max(x1, t.offsetLeft + t.offsetWidth); y1 = Math.max(y1, t.offsetTop + t.offsetHeight); });
+      const pad = 60, W = sp.clientWidth, H = sp.clientHeight - 70;
+      const z = Math.min(only ? 1.2 : 1, (W - pad * 2) / (x1 - x0), (H - pad * 2) / (y1 - y0));
+      view = { z: Math.max(.25, z), x: 0, y: 0 }; view.x = W / 2 - (x0 + x1) / 2 * view.z; view.y = (H) / 2 - (y0 + y1) / 2 * view.z;
+      world.classList.add("glide"); apply(); setTimeout(() => world.classList.remove("glide"), 450); saveView();
+    };
+    if (!view) fit(); else apply();
+    const zoomAt = (cx, cy, f) => { const r = sp.getBoundingClientRect(); cx -= r.left; cy -= r.top; const z = Math.min(2.5, Math.max(.2, view.z * f)); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); saveView(); };
+    sp.addEventListener("wheel", e => {
+      if (e.target.closest(".tile") && !e.ctrlKey) { const t = e.target.closest(".tile"); if (t.scrollHeight > t.clientHeight) return; }
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * .01));
+      else { view.x -= e.deltaX; view.y -= e.deltaY; apply(); saveView(); }
+    }, { passive: false });
+    // pan by dragging empty space
+    sp.addEventListener("pointerdown", e => {
+      if (e.target !== sp && e.target !== world) return;
+      sp.setPointerCapture(e.pointerId); sp.classList.add("panning");
+      const sx = e.clientX - view.x, sy = e.clientY - view.y;
+      const mv = ev => { view.x = ev.clientX - sx; view.y = ev.clientY - sy; apply(); };
+      const up = () => { sp.removeEventListener("pointermove", mv); sp.removeEventListener("pointerup", up); sp.classList.remove("panning"); saveView(); };
+      sp.addEventListener("pointermove", mv); sp.addEventListener("pointerup", up);
+    });
+    let topZ = 5;
+    world.querySelectorAll(".tile").forEach(t => {
+      const id = t.dataset.tile, box = () => [t.offsetLeft, t.offsetTop, t.offsetWidth, t.offsetHeight];
+      t.addEventListener("pointerdown", () => { t.style.zIndex = ++topZ; });
+      // move by title bar
+      const h = t.querySelector(".tile-h");
+      if (h) h.addEventListener("pointerdown", e => {
+        if (e.target.closest("button, a, input")) return;
+        e.preventDefault(); h.setPointerCapture(e.pointerId); t.classList.add("moving");
+        const sx = e.clientX, sy = e.clientY, ox = t.offsetLeft, oy = t.offsetTop;
+        const mv = ev => { t.style.left = snap(ox + (ev.clientX - sx) / view.z) + "px"; t.style.top = snap(oy + (ev.clientY - sy) / view.z) + "px"; };
+        const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); t.classList.remove("moving"); saveBox(id, box()); };
+        h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up);
+      });
+      const g = t.querySelector(".grip");
+      g.addEventListener("pointerdown", e => {
+        e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId); t.classList.add("resizing");
+        const sx = e.clientX, sy = e.clientY, ow = t.offsetWidth, oh = t.offsetHeight;
+        const mv = ev => { t.style.width = Math.max(200, snap(ow + (ev.clientX - sx) / view.z)) + "px"; t.style.height = Math.max(120, snap(oh + (ev.clientY - sy) / view.z)) + "px"; fitClasses(); };
+        const up = () => { g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up); t.classList.remove("resizing"); saveBox(id, box()); fitClasses(); };
+        g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up);
+      });
+    });
+    // dock
+    const dock = $app.querySelector(".dock");
+    dock.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const t = world.querySelector(`[data-tile="${b.dataset.go}"]`); if (t) { t.style.zIndex = ++topZ; fit(t); t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 900); } });
+    dock.querySelector("#d-fit").onclick = () => fit();
+    dock.querySelector("#d-in").onclick = () => { const r = sp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.2); };
+    dock.querySelector("#d-out").onclick = () => { const r = sp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.2); };
+    dock.querySelector("#d-reset").onclick = () => { if (!confirm("Reset the layout to default? 恢复默认布局？")) return; localStorage.removeItem(spaceKey()); localStorage.removeItem(spaceKey() + "_view"); route(); };
   }
   // Shrink the class names until they all fit inside the Classes panel.
   function fitClasses() {
@@ -230,10 +278,10 @@
          <div class="stats">${stat(classes.length, "Classes 班级")}${stat(slots.length, "Lessons / week 每周课时")}${stat(per.reduce((a, p) => a + p.res.filter(r => Date.parse(r.created_at) > week).length, 0), "New resources (7 days) 新资料")}${stat(per.reduce((a, p) => a + p.ann.filter(x => Date.parse(x.created_at) > week).length, 0), "New announcements 新公告")}</div>`;
 
 
-    $app.innerHTML = `
-      <div class="home-head"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
+    const dockBtn = (id, ic, label) => `<button data-go="${id}" title="${label}">${ic}</button>`;
+    $app.innerHTML = `<div class="space"><div class="world">
+      <div class="home-head" style="left:0;top:-130px"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
         <div class="muted">${esc(dateStr)} · ${today.length} lesson(s) today</div></div>
-      <div class="bento">
         ${teacher ? "" : tile("kt", keyTermHTML(kt))}
         ${tile("cal", `<div id="cal">${calendarHTML(slots, calMode, dls)}</div>`)}
         ${tile("dash", dash)}
@@ -245,8 +293,15 @@
         ${tile("classes", `<div class="tile-h"><span class="ic" style="background:#30d158">🧬</span>Classes 班级
             <button class="add-cls" id="add-cls" title="${teacher ? "Create a class 创建班级" : "Join a class 加入班级"}">＋</button></div>
           <div class="cls-fit">${classes.map(c => `<a class="cls-chip" href="#/class/${esc(c.id)}">${esc(c.name)}</a>`).join("") || `<p class="muted">No classes yet. 还没有班级。</p>`}</div>`)}
-      </div>`;
-    bindResize();
+      </div>
+      <div class="dock">
+        ${teacher ? "" : dockBtn("kt", "💡", "Term of the day")}${dockBtn("cal", "📅", "Calendar")}${dockBtn("dash", "📊", "Dashboard")}${dockBtn("due", "⏰", "Due soon")}${teacher ? "" : dockBtn("ann", "📣", "Announcements")}${dockBtn("classes", "🧬", "Classes")}
+        <span class="dock-sep"></span>
+        <button id="d-out" title="Zoom out 缩小">−</button><span id="zoom-l" class="small">100%</span><button id="d-in" title="Zoom in 放大">＋</button>
+        <button id="d-fit" title="Show everything 显示全部">⤢</button><button id="d-reset" title="Reset layout 恢复默认">↺</button>
+      </div></div>`;
+    document.body.classList.add("in-space");
+    bindSpace();
     const bindCal = () => document.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => {
       localStorage.setItem("biolawgy_cal", b.dataset.cal); document.getElementById("cal").innerHTML = calendarHTML(slots, b.dataset.cal, dls); bindCal();
     });
