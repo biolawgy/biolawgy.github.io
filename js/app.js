@@ -504,36 +504,52 @@
     const err = document.getElementById("res-err");
     const fail = x => { if (err) err.textContent = x.message; else toast(x.message); };
     const folderRows = p => all.filter(r => r.kind === "folder" && under(r.title, p));
+    // Changes to a shared folder apply in every class that has it (matched by folder path, or by file name + folder + link).
+    const rowsOf = k => k === c.id ? all : (otherRes[k] || []);
+    const classesWith = p => [c.id, ...sharedWith(p).map(k => k.id)];
+    const twins = r => classesWith(r.topic || "").map(k => [k, rowsOf(k).find(x => x.kind === r.kind && x.title === r.title && (x.topic || "") === (r.topic || "") && x.url === r.url)]).filter(([, x]) => x);
     async function movePath(p, np) {   // move or rename a folder and everything inside it
       if (np === p) return; if (under(np, p)) throw new Error("A folder cannot go inside itself. 不能放进自己里面。");
       if (paths.has(np)) throw new Error("A folder with that name is already there. 已有同名文件夹。");
       const rep = x => np + x.slice(p.length);
-      const hadRow = all.some(r => r.kind === "folder" && r.title === p);
-      const fr = folderRows(p).map(r => [r.id, rep(r.title)]), ir = items.filter(r => under(r.topic || "", p)).map(r => [r.id, rep(r.topic)]);
-      for (const [id, t] of fr) await API.renameResource(c.id, id, t);
-      if (!hadRow) await API.addFolder(c.id, np);
-      for (const [id, t] of ir) await API.moveResource(c.id, id, t);
+      for (const k of classesWith(p)) {
+        const rows = rowsOf(k);
+        const hadRow = rows.some(r => r.kind === "folder" && r.title === p);
+        const fr = rows.filter(r => r.kind === "folder" && under(r.title, p)).map(r => [r.id, rep(r.title)]);
+        const ir = rows.filter(r => r.kind !== "folder" && under(r.topic || "", p)).map(r => [r.id, rep(r.topic)]);
+        for (const [id, t] of fr) await API.renameResource(k, id, t);
+        if (!hadRow) await API.addFolder(k, np);
+        for (const [id, t] of ir) await API.moveResource(k, id, t);
+      }
     }
     async function moveTo(id, dest) {
       const it = itemOf(id);
-      if (it.folder !== undefined) await movePath(it.folder, (dest ? dest + "/" : "") + baseOf(it.folder));
-      else if (it.r && (it.r.topic || "") !== dest) await API.moveResource(c.id, it.r.id, dest);
+      if (it.folder !== undefined) return movePath(it.folder, (dest ? dest + "/" : "") + baseOf(it.folder));
+      if (!it.r || (it.r.topic || "") === dest) return;
+      const tw = twins(it.r);
+      for (const [k, x] of tw) await API.moveResource(k, x.id, dest);
+      const missing = sharedWith(dest).filter(k => !tw.some(([kk]) => kk === k.id));   // moved into a shared folder: add it there too
+      for (const k of missing) await API.copyResources(k.id, [{ ...it.r, topic: dest }]);
     }
     async function del(id) {
       const it = itemOf(id);
       if (it.folder !== undefined) {
-        const n = countIn(it.folder);
-        if (!confirm(`Delete folder "${baseOf(it.folder)}"${n ? ` and the ${n} file(s) inside it` : ""}? This cannot be undone.\n删除文件夹？无法恢复。`)) return;
-        for (const r of [...items.filter(r => under(r.topic || "", it.folder)), ...folderRows(it.folder)]) await API.deleteResource(c.id, r.id);
+        const n = countIn(it.folder), sh = sharedWith(it.folder).length;
+        if (!confirm(`Delete folder "${baseOf(it.folder)}"${n ? ` and the ${n} file(s) inside it` : ""}${sh ? ` from all ${sh + 1} classes that share it` : ""}? This cannot be undone.\n删除文件夹？无法恢复。`)) return;
+        for (const k of classesWith(it.folder)) for (const r of rowsOf(k).filter(r => r.kind === "folder" ? under(r.title, it.folder) : under(r.topic || "", it.folder))) await API.deleteResource(k, r.id);
         if (under(folder, it.folder)) folder = parentOf(it.folder);
-      } else { if (!confirm(`Delete "${it.r.title}"? This cannot be undone. 删除？无法恢复。`)) return; await API.deleteResource(c.id, it.r.id); }
+      } else {
+        const tw = twins(it.r);
+        if (!confirm(`Delete "${it.r.title}"${tw.length > 1 ? ` from all ${tw.length} classes that have it` : ""}? This cannot be undone. 删除？无法恢复。`)) return;
+        for (const [k, x] of tw) await API.deleteResource(k, x.id);
+      }
       toast("Deleted 已删除"); go(folder); reload();
     }
     async function rename(id) {
       const it = itemOf(id), old = it.folder !== undefined ? baseOf(it.folder) : it.r.title;
       const n = (prompt("New name 新名称:", old) || "").trim(); if (!n || n === old) return;
       if (it.folder !== undefined) { if (n.includes("/")) return fail(new Error("Folder names cannot contain / 名称不能含 /")); await movePath(it.folder, (parentOf(it.folder) ? parentOf(it.folder) + "/" : "") + n); }
-      else await API.renameResource(c.id, it.r.id, n);
+      else for (const [k, x] of twins(it.r)) await API.renameResource(k, x.id, n);
       toast("Renamed 已重命名"); reload();
     }
     async function newFolder() {
