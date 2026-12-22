@@ -136,6 +136,7 @@
         for (const k of [cid, ...also]) db.resources.push({ id: uid(), class_id: k, title, topic, kind, url: link, file_name: file ? file.name : null, created_at: now() });
         save();
       },
+      async copyResources(cid, rows) { mustTeach(cid); rows.forEach(r => db.resources.push({ ...r, id: uid(), class_id: cid, created_at: now() })); save(); },
       async renameResource(cid, id, title) { mustTeach(cid); const r = db.resources.find(x => x.id === id); if (r) r.title = title; save(); },
       async moveResource(cid, id, topic) { mustTeach(cid); const r = db.resources.find(x => x.id === id); if (r) r.topic = topic; save(); },
       async deleteResource(cid, id) { mustTeach(cid); db.resources = db.resources.filter(r => r.id !== id); save(); },
@@ -245,6 +246,7 @@
       },
       async addDeadline(cid, { title, details, due_at }) { ok(await sb.from("deadlines").insert({ class_id: cid, title, details, due_at })); },
       async deleteDeadline(cid, id) { ok(await sb.from("deadlines").delete().eq("id", id)); },
+      async copyResources(cid, rows) { if (rows.length) ok(await sb.from("resources").insert(rows.map(r => ({ class_id: cid, title: r.title, topic: r.topic || "", kind: r.kind, url: r.url || "", path: r.path || null, file_name: r.file_name || null })))); },
       async renameResource(cid, id, title) { ok(await sb.from("resources").update({ title }).eq("id", id)); },
       async moveResource(cid, id, topic) { ok(await sb.from("resources").update({ topic }).eq("id", id)); },
       async deleteResource(cid, id) {

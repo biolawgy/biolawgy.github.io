@@ -416,3 +416,9 @@ body.in-space #bg-chip { bottom: 80px; }
 .fd-menu button { display: block; width: 100%; text-align: left; margin: 0; padding: .35rem .7rem; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: .88rem; }
 .fd-menu button:hover { background: #0a64d8; } .fd-menu button.danger { color: #ff6b6b; } .fd-menu button.danger:hover { color: #fff; background: #d6303a; }
 @media (max-width: 760px) { .fd-side { display: none; } .fd-row { grid-template-columns: 1fr 90px; } .fd-k { display: none; } .fd-head span:last-child { display: none; } .fd-search { width: 100% !important; } }
+.fd-shared { color: #64d2ff; }
+.fd-big { position: relative; } .fd-badge { position: absolute; right: -6px; bottom: -2px; font-size: 1rem; }
+.fd-dlg { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(0,0,0,.4); }
+.fd-dlg-box { width: min(420px, 92vw); padding: 1.2rem 1.3rem; border-radius: 16px; background: rgba(36,34,56,.95); border: 1px solid rgba(255,255,255,.18); color: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.fd-chk { display: flex; align-items: center; gap: .55rem; padding: .35rem .2rem; font-weight: 500; }
+.fd-chk input { width: 18px; height: 18px; margin: 0; }

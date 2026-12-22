@@ -422,6 +422,10 @@
     const all = await API.listResources(c.id);
     const others = teacher ? navClasses.filter(k => k.id !== c.id && isTeacherOf(k)) : [];
     const items = all.filter(r => r.kind !== "folder");
+    // which of my other classes also have a folder (so a folder can live in one class or several)
+    const otherRes = teacher ? Object.fromEntries(await Promise.all(others.map(async k => [k.id, await API.listResources(k.id)]))) : {};
+    const hasPath = (rows, p) => rows.some(r => r.kind === "folder" ? under(r.title, p) : under(r.topic || "", p));
+    const sharedWith = p => p ? others.filter(k => hasPath(otherRes[k.id] || [], p)) : [];
     const paths = new Set();
     const addPath = p => { while (p) { paths.add(p); p = parentOf(p); } };
     all.forEach(r => addPath(r.kind === "folder" ? r.title : (r.topic || "")));
@@ -447,7 +451,7 @@
           ${teacher ? `<button class="fd-b" id="fd-newf" title="New folder 新建文件夹 (⇧⌘N)">📁＋</button>
             <label class="fd-b" title="Upload files 上传文件">⬆<input type="file" multiple hidden id="fd-up"></label>
             <button class="fd-b" id="fd-link" title="Add a link 添加链接">🔗</button>
-            <select id="res-target" title="Which classes get new files 发给哪些班级"><option value="one">${esc(c.name)} only 仅本班</option>${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}</select>` : ""}
+            <select id="res-target" title="Which classes get new files 发给哪些班级"><option value="one">${sharedWith(folder).length ? `Classes sharing this folder 共享班级 (${sharedWith(folder).length + 1})` : `${esc(c.name)} only 仅本班`}</option>${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}</select>` : ""}
           <input class="fd-search" id="fd-q" placeholder="🔍 Search 搜索">
         </div>
         <div class="fd-body">
@@ -468,7 +472,7 @@
         ...items.filter(r => under(r.topic || "", folder) && r.title.toLowerCase().includes(q)).map(r => ({ r }))];
       return [...kids(folder).map(p => ({ folder: p })), ...items.filter(r => (r.topic || "") === folder).sort((x, y) => x.title.localeCompare(y.title, undefined, { numeric: true })).map(r => ({ r }))];
     };
-    const fRow = p => { const fr = all.find(r => r.kind === "folder" && r.title === p); return { id: "f:" + p, icon: "📁", name: baseOf(p), kind: "Folder", date: fr ? fdate(fr.created_at) : "—", extra: `${countIn(p)} item(s)`, drop: p, where: q ? parentOf(p) : null }; };
+    const fRow = p => { const fr = all.find(r => r.kind === "folder" && r.title === p); return { id: "f:" + p, icon: "📁", name: baseOf(p), kind: "Folder", date: fr ? fdate(fr.created_at) : "—", extra: `${countIn(p)} item(s)`, drop: p, where: q ? parentOf(p) : null, shared: sharedWith(p).length }; };
     const iRow = r => ({ id: r.id, icon: fileIcon(r), name: r.title, kind: kindOf(r), date: fdate(r.created_at), url: safeUrl(r.url), dl: r.url.startsWith("data:") ? (r.file_name || r.title) : "", where: q ? (r.topic || "") : null });
     function draw() {
       const list = entries().map(e => e.folder !== undefined ? fRow(e.folder) : iRow(e.r));
@@ -479,9 +483,9 @@
       main.innerHTML = mode === "list"
         ? `<div class="fd-row fd-head"><span>Name 名称</span><span>Date added 日期</span><span>Kind 类型</span></div>` +
           list.map(x => `<div class="fd-row fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
-            <span class="fd-n"><span class="fd-ic">${x.icon}</span><span>${name(x)}${where(x)}</span></span><span class="fd-d">${x.date}</span><span class="fd-k">${x.kind}${x.extra ? ` · ${x.extra}` : ""}</span></div>`).join("")
+            <span class="fd-n"><span class="fd-ic">${x.icon}</span><span>${name(x)}${where(x)}</span></span><span class="fd-d">${x.date}</span><span class="fd-k">${x.shared ? `<span class="fd-shared" title="Also in ${x.shared} other class(es)">👥 ${x.shared + 1} classes</span> · ` : ""}${x.kind}${x.extra ? ` · ${x.extra}` : ""}</span></div>`).join("")
         : `<div class="fd-grid">` + list.map(x => `<div class="fd-cell fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
-            <div class="fd-big">${x.icon}</div>${name(x)}${where(x)}</div>`).join("") + `</div>`;
+            <div class="fd-big">${x.icon}${x.shared ? `<span class="fd-badge">👥</span>` : ""}</div>${name(x)}${where(x)}</div>`).join("") + `</div>`;
       bindItems();
     }
     const itemOf = id => id.startsWith("f:") ? { folder: id.slice(2) } : { r: items.find(r => r.id === id) };
@@ -536,9 +540,9 @@
       const n = (prompt("New folder name 新文件夹名称:", "untitled folder") || "").trim(); if (!n) return;
       if (n.includes("/")) return fail(new Error("Folder names cannot contain / 名称不能含 /"));
       const p = (folder ? folder + "/" : "") + n; if (paths.has(p)) return fail(new Error("That folder already exists. 文件夹已存在。"));
-      await API.addFolder(c.id, p); toast("Folder created 已创建"); reload();
+      await API.addFolder(c.id, p); for (const k of also()) await API.addFolder(k, p); toast("Folder created 已创建"); reload();
     }
-    const also = () => { const t = document.getElementById("res-target"); return t && t.value === "all" ? others.map(o => o.id) : []; };
+    const also = () => { const t = document.getElementById("res-target"); return t && t.value === "all" ? others.map(o => o.id) : sharedWith(folder).map(o => o.id); };
     async function upload(files, dest) {
       const box = document.getElementById("up-prog"); if (err) err.textContent = "";
       box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
@@ -576,8 +580,32 @@
         };
       });
     }
+    function share(p) {
+      const have = new Set(sharedWith(p).map(k => k.id));
+      const dlg = document.createElement("div"); dlg.className = "fd-dlg";
+      dlg.innerHTML = `<div class="fd-dlg-box"><h3>📁 ${esc(baseOf(p))}</h3><p class="small muted">Tick the classes that should have this folder and everything inside it. 勾选要共享此文件夹的班级。</p>
+        <label class="fd-chk"><input type="checkbox" checked disabled> ${esc(c.name)} <span class="small muted">(this class 本班)</span></label>
+        ${others.map(k => `<label class="fd-chk"><input type="checkbox" value="${esc(k.id)}" ${have.has(k.id) ? "checked" : ""}> ${esc(k.name)}</label>`).join("")}
+        <p class="small muted">Unticking a class removes the folder from that class only. 取消勾选只会从该班级移除。</p>
+        <div class="row" style="justify-content:flex-end"><button class="ghost" data-x>Cancel 取消</button><button data-ok>Save 保存</button></div></div>`;
+      document.body.appendChild(dlg);
+      dlg.querySelector("[data-x]").onclick = () => dlg.remove();
+      dlg.onclick = e => { if (e.target === dlg) dlg.remove(); };
+      dlg.querySelector("[data-ok]").onclick = async () => {
+        const want = new Set([...dlg.querySelectorAll("input[value]:checked")].map(i => i.value));
+        const rows = [...(all.some(r => r.kind === "folder" && r.title === p) ? [] : [{ kind: "folder", title: p, topic: "" }]), ...folderRows(p), ...items.filter(r => under(r.topic || "", p))];
+        dlg.querySelector("[data-ok]").disabled = true;
+        try {
+          for (const k of others) {
+            if (want.has(k.id) && !have.has(k.id)) await API.copyResources(k.id, rows);
+            if (!want.has(k.id) && have.has(k.id)) for (const r of (otherRes[k.id] || []).filter(r => r.kind === "folder" ? under(r.title, p) : under(r.topic || "", p))) await API.deleteResource(k.id, r.id);
+          }
+          dlg.remove(); toast(`Shared with ${want.size + 1} class(es) 已共享`); reload();
+        } catch (x) { dlg.remove(); fail(x); }
+      };
+    }
     function showMenu(e, id) {
-      const opts = id ? [["Open 打开", () => open(id)], ...(teacher ? [["Rename 重命名", () => rename(id)], ["Delete 删除", () => del(id), "danger"]] : [])]
+      const opts = id ? [["Open 打开", () => open(id)], ...(teacher ? [["Rename 重命名", () => rename(id)], ...(id.startsWith("f:") && others.length ? [["Share with classes… 共享到班级", () => share(id.slice(2))]] : []), ["Delete 删除", () => del(id), "danger"]] : [])]
         : teacher ? [["New folder 新建文件夹", newFolder], ["Upload files 上传文件", () => document.getElementById("fd-up").click()], ["Add link 添加链接", addLink]] : [];
       if (!opts.length) return;
       menu.innerHTML = opts.map((o, i) => `<button data-i="${i}" class="${o[2] || ""}">${o[0]}</button>`).join("");
