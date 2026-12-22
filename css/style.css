@@ -361,3 +361,13 @@ body.in-space #bg-chip { bottom: 80px; }
 .main-tile #pane > .card { background: rgba(255,255,255,.06); }
 @media (max-width: 760px) { .dock button { width: 34px; height: 34px; font-size: 17px; } .dock { gap: 2px; padding: 5px; max-width: 96vw; overflow-x: auto; } .world > .tile .grip { width: 26px; height: 26px; opacity: .8; } }
 @media (max-width: 760px) { body.in-space #bg-chip { display: none; } }
+/* phones: no canvas, panels stack and the page scrolls */
+@media (max-width: 760px) {
+  .space { position: static !important; overflow: visible; background: none; cursor: auto; touch-action: auto; }
+  .world { position: static; transform: none !important; display: flex; flex-direction: column; gap: 1rem; padding: 1rem .8rem 2rem; }
+  .world > .tile, .world > .home-head { position: static; width: auto !important; height: auto !important; max-height: none; overflow: visible; }
+  .world > .tile .grip, .dock { display: none; }
+  .world .tile-h, .drag-h { cursor: auto; }
+  body #bg-chip { display: flex; }
+  #res-target { width: 100%; }
+}

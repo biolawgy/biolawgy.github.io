@@ -125,15 +125,15 @@
       async deleteSlot(cid, id) { mustTeach(cid); db.timetable = db.timetable.filter(t => t.id !== id); save(); },
 
       async listResources(cid) { return db.resources.filter(r => r.class_id === cid).sort(byDate); },
-      async addResource(cid, { title, topic, url, file, onProgress }) {
-        mustTeach(cid);
+      async addResource(cid, { title, topic, url, file, onProgress, also = [] }) {
+        mustTeach(cid); also.forEach(mustTeach);
         let kind = "link", link = url;
         if (file) {
           if (file.size > 2 * 1024 * 1024) throw new Error("Demo mode keeps files up to 2 MB. Use a link, or go live with Supabase.");
           link = await new Promise((ok, bad) => { const r = new FileReader(); r.onprogress = e => onProgress && e.lengthComputable && onProgress(e.loaded / e.total); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
           kind = "file";
         }
-        db.resources.push({ id: uid(), class_id: cid, title, topic, kind, url: link, file_name: file ? file.name : null, created_at: now() });
+        for (const k of [cid, ...also]) db.resources.push({ id: uid(), class_id: k, title, topic, kind, url: link, file_name: file ? file.name : null, created_at: now() });
         save();
       },
       async moveResource(cid, id, topic) { mustTeach(cid); const r = db.resources.find(x => x.id === id); if (r) r.topic = topic; save(); },
@@ -209,7 +209,7 @@
       async deleteSlot(cid, id) { ok(await sb.from("timetable").delete().eq("id", id)); },
 
       async listResources(cid) { return ok(await sb.from("resources").select("*").eq("class_id", cid).order("created_at", { ascending: false })); },
-      async addResource(cid, { title, topic, url, file, onProgress }) {
+      async addResource(cid, { title, topic, url, file, onProgress, also = [] }) {
         let kind = "link", link = url, path = null;
         if (file) {
           if (file.size > 20 * 1024 * 1024) throw new Error("File is over 20 MB. Please compress it or use a link.");
@@ -231,7 +231,7 @@
           link = sb.storage.from("resources").getPublicUrl(path).data.publicUrl;
           kind = "file";
         }
-        ok(await sb.from("resources").insert({ class_id: cid, title, topic, kind, url: link, path, file_name: file ? file.name : null }));
+        ok(await sb.from("resources").insert([cid, ...also].map(k => ({ class_id: k, title, topic, kind, url: link, path, file_name: file ? file.name : null }))));
       },
       async addFolder(cid, name) {
         const { error } = await sb.from("resources").insert({ class_id: cid, title: name, topic: "", kind: "folder", url: "" });
@@ -247,8 +247,9 @@
       async moveResource(cid, id, topic) { ok(await sb.from("resources").update({ topic }).eq("id", id)); },
       async deleteResource(cid, id) {
         const r = ok(await sb.from("resources").select("path").eq("id", id).single());
-        if (r.path) await sb.storage.from("resources").remove([r.path]);
         ok(await sb.from("resources").delete().eq("id", id));
+        // the same file can be shared by several classes: only remove it when no class uses it
+        if (r.path) { const { data } = await sb.from("resources").select("id").eq("path", r.path).limit(1); if (!data || !data.length) await sb.storage.from("resources").remove([r.path]); }
       }
     };
   }

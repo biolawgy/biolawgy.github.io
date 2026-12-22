@@ -70,7 +70,6 @@
         <div class="kicker" style="color:rgba(255,255,255,.85)">A Level Biology 9700</div>
         <h1>Biology.<br>Made clear.</h1>
         <p>Your lessons, notes, key terms and announcements in one place.<br>课程、笔记、关键词和公告，一站搞定。</p>
-        <div class="feat"><span>🗓️ Timetable 课程表</span><span>📚 Resources 资料</span><span>📣 Announcements 公告</span><span>🔤 Key terms 关键词</span></div>
       </div>
       <div class="auth card">
         <h2 style="font-size:1.5rem">${T("Welcome", "欢迎")}</h2>
@@ -80,7 +79,8 @@
         </div>
         ${tab === "login" ? `
         <form id="f-login">
-          <label>${T("Username or email", "用户名或邮箱")}</label><input name="login" required autocomplete="username" placeholder="e.g. tom.wang">
+          <label>${T("Username", "用户名")}</label><input name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. tom.wang">
+          <p class="small muted" style="margin:.2rem 0 .4rem">Your username is <b>firstname.surname</b>, e.g. <b>tom.wang</b>. 用户名格式：英文名.姓，例如 tom.wang</p>
           <label>${T("Password", "密码")}</label><input name="password" type="password" required autocomplete="current-password">
           <div class="actions"><button type="submit">${T("Log in", "登录")}</button></div>
           <p class="error"></p>
@@ -152,7 +152,6 @@
   function tile(id, inner, extraClass = "") {
     const saved = loadBoxes()[id];
     let phoneBox = null;
-    if (!saved && narrow()) { const d = (DEFAULT_C[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id] || [0, 0, 340, 260]); const hh = id === "c_main" ? 900 : id === "c_hero" ? 230 : Math.min(d[3], 420); phoneBox = [0, stackY, 360, hh]; stackY += hh + 20; }
     const [x, y, w, h] = phoneBox || saved || (DEFAULT_C[id] || (me && me.role === "teacher" ? DEFAULT_T : DEFAULT_S)[id]) || [0, 0, 340, 260];
     return `<div class="card tile ${extraClass}" data-tile="${esc(id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${inner}
       <span class="grip" title="Drag to resize 拖动改变大小"></span></div>`;
@@ -164,6 +163,7 @@
     <button id="d-fit" title="Show everything 显示全部">⤢</button><button id="d-reset" title="Reset layout 恢复默认">↺</button></div>`;
   function bindSpace() {
     const sp = $app.querySelector(".space"), world = sp && sp.querySelector(".world"); if (!world) return;
+    if (narrow()) { document.body.classList.remove("in-space"); return; } // phones: simple scrolling list, no canvas
     sp.style.top = Math.max(0, $app.getBoundingClientRect().top) + "px";
     try { view = JSON.parse(localStorage.getItem(spaceKey() + "_view" + (sp.dataset.page || ""))) || null; } catch { view = null; }
     const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`; sp.style.setProperty("--gx", view.x + "px"); sp.style.setProperty("--gy", view.y + "px"); sp.style.setProperty("--gs", (SNAP * 2 * view.z) + "px"); const zl = document.getElementById("zoom-l"); if (zl) zl.textContent = Math.round(view.z * 100) + "%"; };
@@ -178,7 +178,7 @@
       world.classList.add("glide"); apply(); setTimeout(() => world.classList.remove("glide"), 450); saveView();
     };
     stackY = 0;
-    if (!view) { if (narrow()) { const f = world.querySelector(".tile"); view = { z: (sp.clientWidth - 24) / 360, x: 12, y: 12 - f.offsetTop * (sp.clientWidth - 24) / 360 }; apply(); } else fit(); } else apply();
+    if (!view) fit(); else apply();
     var zoomAt = (cx, cy, f) => { const r = sp.getBoundingClientRect(); cx -= r.left; cy -= r.top; const z = Math.min(2.5, Math.max(.2, view.z * f)); view.x = cx - (cx - view.x) * z / view.z; view.y = cy - (cy - view.y) * z / view.z; view.z = z; apply(); saveView(); };
     sp.addEventListener("wheel", e => {
       if (e.target.closest(".tile") && !e.ctrlKey) { const t = e.target.closest(".tile"); if (t.scrollHeight > t.clientHeight) return; }
@@ -297,7 +297,7 @@
 
 
     $app.innerHTML = `<div class="space"><div class="world">
-      <div class="home-head" style="left:0;top:-130px;${innerWidth < 760 ? "width:360px" : ""}"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
+      <div class="home-head" style="left:0;top:-130px"><div class="hello">${esc(greet[0])}, ${esc(me.full_name)} <span class="zh">${greet[1]}</span></div>
         <div class="muted">${esc(dateStr)} · ${today.length} lesson(s) today</div></div>
         ${teacher ? "" : tile("kt", keyTermHTML(kt))}
         ${tile("cal", `<div id="cal">${calendarHTML(slots, calMode, dls)}</div>`)}
@@ -415,6 +415,7 @@
   const fileIcon = r => r.kind === "folder" ? "📁" : r.kind === "link" ? "🔗" : /\.pdf$/i.test(r.file_name || r.title) ? "📕" : /\.pptx?$/i.test(r.file_name || r.title) ? "📊" : /\.docx?$/i.test(r.file_name || r.title) ? "📘" : /\.(png|jpe?g|gif|webp)$/i.test(r.file_name || r.title) ? "🖼️" : /\.(mp4|mov|webm)$/i.test(r.file_name || r.title) ? "🎬" : "📄";
   async function paneResources(c, pane, teacher, folder = "") {
     const all = await API.listResources(c.id);
+    const others = teacher ? navClasses.filter(k => k.id !== c.id && isTeacherOf(k)) : [];
     const folders = [...new Set([...all.filter(r => r.kind === "folder").map(r => r.title), ...all.filter(r => r.kind !== "folder" && r.topic).map(r => r.topic)])]
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const here = all.filter(r => r.kind !== "folder" && (r.topic || "") === folder).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
@@ -443,7 +444,11 @@
       </div>
       ${teacher ? `<div class="card res-tools">
         <form id="f-up" class="row"><label class="btn" style="margin:0">⬆ Upload files 上传文件<input type="file" name="file" multiple hidden></label>
-          <span class="small muted">to ${folder ? "📁 " + esc(folder) : "All resources"}</span></form>
+          <span class="small muted">to ${folder ? "📁 " + esc(folder) : "All resources"} in</span>
+          <select id="res-target" title="Which classes get this resource 发给哪些班级">
+            <option value="one">${esc(c.name)} only 仅本班</option>
+            ${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}
+          </select></form>
         <form id="f-link" class="row"><input name="url" type="url" placeholder="…or paste a link 粘贴链接 https://" required style="flex:1;min-width:200px"><button type="submit" class="ghost">Add link 添加</button></form>
         ${folder
           ? `<button class="danger" id="del-folder">Delete folder 删除文件夹</button>`
@@ -469,6 +474,7 @@
         };
       });
     }
+    const also = () => document.getElementById("res-target").value === "all" ? others.map(o => o.id) : [];
     async function upload(files, dest) {
       const box = document.getElementById("up-prog"); err.textContent = "";
       box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
@@ -476,7 +482,7 @@
         for (const [i, f] of files.entries()) {
           const set = p => { document.getElementById("upb" + i).style.width = Math.round(p * 100) + "%"; document.getElementById("upp" + i).textContent = Math.round(p * 100) + "%"; };
           set(0);
-          await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set });
+          await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set, also: also() });
           set(1); document.getElementById("upp" + i).textContent = "✓ done 完成";
         }
         toast("Uploaded 已上传"); setTimeout(reload, 600);
@@ -493,7 +499,7 @@
     pane.ondrop = e => { pane.classList.remove("drop-zone"); if (e.dataTransfer.files.length) { e.preventDefault(); upload([...e.dataTransfer.files], folder); } };
     onSubmit(document.getElementById("f-link"), async d => {
       let name = d.url; try { const u = new URL(d.url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
-      await API.addResource(c.id, { title: name, topic: folder, url: d.url }); toast("Link added"); reload();
+      const a = also(); await API.addResource(c.id, { title: name, topic: folder, url: d.url, also: a }); toast(a.length ? `Link added to ${a.length + 1} classes 已添加到所有班级` : "Link added"); reload();
     });
     const ff = document.getElementById("f-folder");
     if (ff) onSubmit(ff, async d => { const n = d.name.trim(); if (folders.includes(n)) throw new Error("That folder already exists."); await API.addFolder(c.id, n); toast("Folder created 已创建"); location.hash = `#/class/${c.id}/resources/${encodeURIComponent(n)}`; });
