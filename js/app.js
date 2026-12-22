@@ -435,7 +435,8 @@
     const base = `#/class/${esc(c.id)}/resources`;
     const href = p => p ? `${base}/${encodeURIComponent(p)}` : base;
     const go = p => { location.hash = href(p).replace(/&amp;/g, "&"); };
-    let mode = localStorage.getItem("biolawgy_fview") || "list", sel = null, q = "";
+    let mode = localStorage.getItem("biolawgy_fview") || "list", q = "";
+    const sel = new Set(); let anchor = null;   // multi-select like Finder
     const fdate = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
     const tree = (p, depth) => kids(p).map(k => `<a class="fd-node ${k === folder ? "on" : ""}" data-drop="${esc(k)}" href="${href(k)}" style="padding-left:${.6 + depth * .9}rem">
@@ -452,6 +453,7 @@
             <label class="fd-b" title="Upload files 上传文件">⬆<input type="file" multiple hidden id="fd-up"></label>
             <button class="fd-b" id="fd-link" title="Add a link 添加链接">🔗</button>
             <select id="res-target" title="Which classes get new files 发给哪些班级"><option value="one">${sharedWith(folder).length ? `Classes sharing this folder 共享班级 (${sharedWith(folder).length + 1})` : `${esc(c.name)} only 仅本班`}</option>${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}</select>` : ""}
+          <button class="fd-b fd-selbtn" id="fd-sel" title="Select several 多选">☑︎</button>
           <input class="fd-search" id="fd-q" placeholder="🔍 Search 搜索">
         </div>
         <div class="fd-body">
@@ -474,6 +476,8 @@
     };
     const fRow = p => { const fr = all.find(r => r.kind === "folder" && r.title === p); return { id: "f:" + p, icon: "📁", name: baseOf(p), kind: "Folder", date: fr ? fdate(fr.created_at) : "—", extra: `${countIn(p)} item(s)`, drop: p, where: q ? parentOf(p) : null, shared: sharedWith(p).length }; };
     const iRow = r => ({ id: r.id, icon: fileIcon(r), name: r.title, kind: kindOf(r), date: fdate(r.created_at), url: safeUrl(r.url), dl: r.url.startsWith("data:") ? (r.file_name || r.title) : "", where: q ? (r.topic || "") : null });
+    let selecting = false;
+    const paintSel = () => { main.querySelectorAll(".fd-item").forEach(x => x.classList.toggle("sel", sel.has(x.dataset.id))); const n = sel.size; document.getElementById("fd-count").textContent = n > 1 ? `${n} selected 已选` : `${main.querySelectorAll(".fd-item").length} item(s)`; };
     function draw() {
       const list = entries().map(e => e.folder !== undefined ? fRow(e.folder) : iRow(e.r));
       document.getElementById("fd-count").textContent = `${list.length} item(s)`;
@@ -482,9 +486,9 @@
       const where = x => x.where !== null ? `<div class="fd-where">in ${esc(x.where || "All resources")}</div>` : "";
       main.innerHTML = mode === "list"
         ? `<div class="fd-row fd-head"><span>Name 名称</span><span>Date added 日期</span><span>Kind 类型</span></div>` +
-          list.map(x => `<div class="fd-row fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
+          list.map(x => `<div class="fd-row fd-item ${sel.has(x.id) ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
             <span class="fd-n"><span class="fd-ic">${x.icon}</span><span>${name(x)}${where(x)}</span></span><span class="fd-d">${x.date}</span><span class="fd-k">${x.shared ? `<span class="fd-shared" title="Also in ${x.shared} other class(es)">👥 ${x.shared + 1} classes</span> · ` : ""}${x.kind}${x.extra ? ` · ${x.extra}` : ""}</span></div>`).join("")
-        : `<div class="fd-grid">` + list.map(x => `<div class="fd-cell fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
+        : `<div class="fd-grid">` + list.map(x => `<div class="fd-cell fd-item ${sel.has(x.id) ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
             <div class="fd-big">${x.icon}${x.shared ? `<span class="fd-badge">👥</span>` : ""}</div>${name(x)}${where(x)}</div>`).join("") + `</div>`;
       bindItems();
     }
@@ -493,9 +497,17 @@
     const touch = matchMedia("(hover: none)").matches;
     function bindItems() {
       main.querySelectorAll(".fd-item").forEach(el => {
-        el.onclick = e => { if (e.target.closest("a.fd-name") && !touch) e.preventDefault(); if (touch) { if (el.dataset.id.startsWith("f:")) open(el.dataset.id); return; } sel = el.dataset.id; main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.remove("sel")); el.classList.add("sel"); main.focus(); };
+        el.onclick = e => {
+          if (e.target.closest("a.fd-name") && !touch) e.preventDefault();
+          if (touch && !selecting) { if (el.dataset.id.startsWith("f:")) open(el.dataset.id); return; }
+          const id = el.dataset.id, ids = [...main.querySelectorAll(".fd-item")].map(x => x.dataset.id);
+          if (e.shiftKey && anchor && ids.includes(anchor)) { const [a, b] = [ids.indexOf(anchor), ids.indexOf(id)].sort((x, y) => x - y); if (!(e.metaKey || e.ctrlKey)) sel.clear(); ids.slice(a, b + 1).forEach(x => sel.add(x)); }
+          else if (e.metaKey || e.ctrlKey || (touch && selecting)) { sel.has(id) ? sel.delete(id) : sel.add(id); anchor = id; }
+          else { sel.clear(); sel.add(id); anchor = id; }
+          paintSel(); main.focus();
+        };
         el.ondblclick = e => { e.preventDefault(); open(el.dataset.id); };
-        el.oncontextmenu = e => { e.preventDefault(); sel = el.dataset.id; draw(); showMenu(e, el.dataset.id); };
+        el.oncontextmenu = e => { e.preventDefault(); if (!sel.has(el.dataset.id)) { sel.clear(); sel.add(el.dataset.id); anchor = el.dataset.id; paintSel(); } showMenu(e, el.dataset.id); };
       });
       if (teacher) bindDrag();
     }
@@ -531,19 +543,20 @@
       const missing = sharedWith(dest).filter(k => !tw.some(([kk]) => kk === k.id));   // moved into a shared folder: add it there too
       for (const k of missing) await API.copyResources(k.id, [{ ...it.r, topic: dest }]);
     }
-    async function del(id) {
-      const it = itemOf(id);
-      if (it.folder !== undefined) {
-        const n = countIn(it.folder), sh = sharedWith(it.folder).length;
-        if (!confirm(`Delete folder "${baseOf(it.folder)}"${n ? ` and the ${n} file(s) inside it` : ""}${sh ? ` from all ${sh + 1} classes that share it` : ""}? This cannot be undone.\n删除文件夹？无法恢复。`)) return;
+    async function del(ids) {
+      ids = [].concat(ids).filter(Boolean); if (!ids.length) return;
+      const its = ids.map(itemOf).filter(it => it.folder !== undefined || it.r);
+      const folders = its.filter(it => it.folder !== undefined), files = its.filter(it => it.r);
+      const fileN = files.length + folders.reduce((n, it) => n + countIn(it.folder), 0);
+      const sh = Math.max(0, ...folders.map(it => sharedWith(it.folder).length), ...files.map(it => twins(it.r).length - 1));
+      const what = its.length === 1 ? `"${folders.length ? baseOf(folders[0].folder) : files[0].r.title}"` : `${its.length} items`;
+      if (!confirm(`Delete ${what}${folders.length && fileN ? ` (${fileN} file(s) inside)` : ""}${sh ? " from every class that shares it" : ""}? This cannot be undone.\n删除？无法恢复。`)) return;
+      for (const it of folders) {
         for (const k of classesWith(it.folder)) for (const r of rowsOf(k).filter(r => r.kind === "folder" ? under(r.title, it.folder) : under(r.topic || "", it.folder))) await API.deleteResource(k, r.id);
         if (under(folder, it.folder)) folder = parentOf(it.folder);
-      } else {
-        const tw = twins(it.r);
-        if (!confirm(`Delete "${it.r.title}"${tw.length > 1 ? ` from all ${tw.length} classes that have it` : ""}? This cannot be undone. 删除？无法恢复。`)) return;
-        for (const [k, x] of tw) await API.deleteResource(k, x.id);
       }
-      toast("Deleted 已删除"); go(folder); reload();
+      for (const it of files) for (const [k, x] of twins(it.r)) await API.deleteResource(k, x.id);
+      sel.clear(); toast("Deleted 已删除"); go(folder); reload();
     }
     async function rename(id) {
       const it = itemOf(id), old = it.folder !== undefined ? baseOf(it.folder) : it.r.title;
@@ -579,8 +592,13 @@
     }
     function bindDrag() {
       pane.querySelectorAll(".fd-item[draggable]").forEach(el => {
-        el.ondragstart = e => { e.dataTransfer.setData("text/res-id", el.dataset.id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); };
-        el.ondragend = () => el.classList.remove("dragging");
+        el.ondragstart = e => {
+          if (!sel.has(el.dataset.id)) { sel.clear(); sel.add(el.dataset.id); paintSel(); }
+          const ids = [...sel]; e.dataTransfer.setData("text/res-id", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move";
+          main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.add("dragging"));
+          if (ids.length > 1) { const g = document.createElement("div"); g.className = "fd-ghost"; g.textContent = `${ids.length} items 项`; document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 20); setTimeout(() => g.remove(), 0); }
+        };
+        el.ondragend = () => main.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging"));
       });
       pane.querySelectorAll("[data-drop]").forEach(t => {
         const dest = t.dataset.drop;
@@ -590,7 +608,11 @@
           e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-on");
           const id = e.dataTransfer.getData("text/res-id");
           try {
-            if (id) { if (id === "f:" + dest) return; await moveTo(id, dest); toast(`Moved to ${dest ? baseOf(dest) : "All resources"} 已移动`); reload(); }
+            if (id) {
+              const ids = (id.startsWith("[") ? JSON.parse(id) : [id]).filter(x => x !== "f:" + dest); if (!ids.length) return;
+              for (const x of ids) await moveTo(x, dest);
+              sel.clear(); toast(`Moved ${ids.length > 1 ? ids.length + " items " : ""}to ${dest ? baseOf(dest) : "All resources"} 已移动`); reload();
+            }
             else if (e.dataTransfer.files.length) upload([...e.dataTransfer.files], dest);
           } catch (x) { fail(x); }
         };
@@ -621,7 +643,7 @@
       };
     }
     function showMenu(e, id) {
-      const opts = id ? [["Open 打开", () => open(id)], ...(teacher ? [["Rename 重命名", () => rename(id)], ...(id.startsWith("f:") && others.length ? [["Share with classes… 共享到班级", () => share(id.slice(2))]] : []), ["Delete 删除", () => del(id), "danger"]] : [])]
+      const opts = id ? [...(sel.size > 1 ? [] : [["Open 打开", () => open(id)]]), ...(teacher ? [...(sel.size > 1 ? [] : [["Rename 重命名", () => rename(id)], ...(id.startsWith("f:") && others.length ? [["Share with classes… 共享到班级", () => share(id.slice(2))]] : [])]), [sel.size > 1 ? `Delete ${sel.size} items 删除` : "Delete 删除", () => del([...sel]), "danger"]] : [])]
         : teacher ? [["New folder 新建文件夹", newFolder], ["Upload files 上传文件", () => document.getElementById("fd-up").click()], ["Add link 添加链接", addLink]] : [];
       if (!opts.length) return;
       menu.innerHTML = opts.map((o, i) => `<button data-i="${i}" class="${o[2] || ""}">${o[0]}</button>`).join("");
@@ -635,12 +657,30 @@
     document.getElementById("fd-back").onclick = () => history.back();
     document.getElementById("fd-fwd").onclick = () => history.forward();
     pane.querySelectorAll("[data-view]").forEach(b => { b.classList.toggle("on", b.dataset.view === mode); b.onclick = () => { mode = b.dataset.view; localStorage.setItem("biolawgy_fview", mode); pane.querySelector(".finder").className = "finder " + mode; pane.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b)); draw(); }; });
+    document.getElementById("fd-sel").onclick = e => { selecting = !selecting; e.currentTarget.classList.toggle("on", selecting); if (!selecting) { sel.clear(); paintSel(); } };
     document.getElementById("fd-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); draw(); });
-    main.addEventListener("click", e => { if (e.target === main || e.target.classList.contains("fd-grid")) { sel = null; main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.remove("sel")); } });
+    // drag a box on empty space to select several (like Finder)
+    main.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.closest(".fd-item, .fd-head") || e.pointerType === "touch") return;
+      const r0 = main.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, add = e.metaKey || e.ctrlKey || e.shiftKey, before = new Set(sel);
+      if (!add) sel.clear();
+      const box = document.createElement("div"); box.className = "fd-marquee"; document.body.appendChild(box);
+      const mv = ev => {
+        const x0 = Math.min(sx, ev.clientX), y0 = Math.min(sy, ev.clientY), x1 = Math.max(sx, ev.clientX), y1 = Math.max(sy, ev.clientY);
+        Object.assign(box.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: y1 - y0 + "px" });
+        sel.clear(); if (add) before.forEach(x => sel.add(x));
+        main.querySelectorAll(".fd-item").forEach(it => { const b = it.getBoundingClientRect(); if (b.right > x0 && b.left < x1 && b.bottom > y0 && b.top < y1) sel.add(it.dataset.id); });
+        paintSel();
+      };
+      const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); box.remove(); paintSel(); main.focus(); };
+      addEventListener("pointermove", mv); addEventListener("pointerup", up); paintSel();
+    });
     main.addEventListener("contextmenu", e => { if (e.target.closest(".fd-item")) return; e.preventDefault(); showMenu(e, null); });
     main.addEventListener("keydown", e => {
-      if (e.key === "Enter" && sel) { e.preventDefault(); open(sel); }
-      if (teacher && sel && (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); del(sel).catch(fail); }
+      if (e.key === "Enter" && sel.size === 1) { e.preventDefault(); open([...sel][0]); }
+      if (e.key.toLowerCase() === "a" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); main.querySelectorAll(".fd-item").forEach(x => sel.add(x.dataset.id)); paintSel(); }
+      if (e.key === "Escape") { sel.clear(); paintSel(); }
+      if (teacher && sel.size && (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); del([...sel]).catch(fail); }
     });
     if (!teacher) return;
     main.dataset.drop = folder;   // drop files from your Mac onto empty space = upload here

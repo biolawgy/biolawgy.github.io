@@ -422,3 +422,7 @@ body.in-space #bg-chip { bottom: 80px; }
 .fd-dlg-box { width: min(420px, 92vw); padding: 1.2rem 1.3rem; border-radius: 16px; background: rgba(36,34,56,.95); border: 1px solid rgba(255,255,255,.18); color: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 .fd-chk { display: flex; align-items: center; gap: .55rem; padding: .35rem .2rem; font-weight: 500; }
 .fd-chk input { width: 18px; height: 18px; margin: 0; }
+.fd-marquee { position: fixed; z-index: 150; border: 1px solid rgba(100,170,255,.9); background: rgba(10,132,255,.18); border-radius: 3px; pointer-events: none; }
+.fd-ghost { position: fixed; top: -100px; left: 0; padding: .35rem .7rem; border-radius: 8px; background: #0a64d8; color: #fff; font-weight: 700; font-size: .85rem; }
+.fd-selbtn { display: none; } .fd-selbtn.on { background: #0a64d8; }
+@media (hover: none) { .fd-selbtn { display: inline-grid; } }
