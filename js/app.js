@@ -590,15 +590,16 @@
       let name = url; try { const u = new URL(url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
       const a = also(); await API.addResource(c.id, { title: name, topic: folder, url, also: a }); toast(a.length ? `Link added to ${a.length + 1} classes` : "Link added 已添加"); reload();
     }
+    let dragIds = null;   // kept in JS (not only dataTransfer) so dragging also works in Safari
     function bindDrag() {
       pane.querySelectorAll(".fd-item[draggable]").forEach(el => {
         el.ondragstart = e => {
           if (!sel.has(el.dataset.id)) { sel.clear(); sel.add(el.dataset.id); paintSel(); }
-          const ids = [...sel]; e.dataTransfer.setData("text/res-id", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move";
+          const ids = [...sel]; dragIds = ids; e.dataTransfer.setData("text/plain", ids.join(",")); e.dataTransfer.effectAllowed = "move";
           main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.add("dragging"));
-          if (ids.length > 1) { const g = document.createElement("div"); g.className = "fd-ghost"; g.textContent = `${ids.length} items 项`; document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 20); setTimeout(() => g.remove(), 0); }
+          if (ids.length > 1 && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent)) { const g = document.createElement("div"); g.className = "fd-ghost"; g.textContent = `${ids.length} items 项`; document.body.appendChild(g); e.dataTransfer.setDragImage(g, 20, 20); setTimeout(() => g.remove(), 0); }
         };
-        el.ondragend = () => main.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging"));
+        el.ondragend = () => setTimeout(() => { dragIds = null; }, 50) && main.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging"));
       });
       pane.querySelectorAll("[data-drop]").forEach(t => {
         const dest = t.dataset.drop;
@@ -606,7 +607,7 @@
         t.ondragleave = () => t.classList.remove("drop-on");
         t.ondrop = async e => {
           e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-on");
-          const id = e.dataTransfer.getData("text/res-id");
+          const id = dragIds ? JSON.stringify(dragIds) : "";
           try {
             if (id) {
               const ids = (id.startsWith("[") ? JSON.parse(id) : [id]).filter(x => x !== "f:" + dest); if (!ids.length) return;
