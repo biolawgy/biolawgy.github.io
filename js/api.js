@@ -136,6 +136,7 @@
         for (const k of [cid, ...also]) db.resources.push({ id: uid(), class_id: k, title, topic, kind, url: link, file_name: file ? file.name : null, created_at: now() });
         save();
       },
+      async renameResource(cid, id, title) { mustTeach(cid); const r = db.resources.find(x => x.id === id); if (r) r.title = title; save(); },
       async moveResource(cid, id, topic) { mustTeach(cid); const r = db.resources.find(x => x.id === id); if (r) r.topic = topic; save(); },
       async deleteResource(cid, id) { mustTeach(cid); db.resources = db.resources.filter(r => r.id !== id); save(); },
       async addFolder(cid, name) { mustTeach(cid); db.resources.push({ id: uid(), class_id: cid, title: name, topic: "", kind: "folder", url: "", created_at: now() }); save(); },
@@ -244,6 +245,7 @@
       },
       async addDeadline(cid, { title, details, due_at }) { ok(await sb.from("deadlines").insert({ class_id: cid, title, details, due_at })); },
       async deleteDeadline(cid, id) { ok(await sb.from("deadlines").delete().eq("id", id)); },
+      async renameResource(cid, id, title) { ok(await sb.from("resources").update({ title }).eq("id", id)); },
       async moveResource(cid, id, topic) { ok(await sb.from("resources").update({ topic }).eq("id", id)); },
       async deleteResource(cid, id) {
         const r = ok(await sb.from("resources").select("path").eq("id", id).single());

@@ -141,7 +141,7 @@
   // ---- Infinite canvas home ("space"): pan by dragging empty space, zoom with pinch / Ctrl+wheel,
   // move panels by their title bar, resize with the corner grip, dock bar jumps to a panel. Layout autosaves.
   const SNAP = 20;
-  const DEFAULT_C = { c_hero: [0, 0, 900, 150], c_main: [0, 170, 900, 640] };
+  const DEFAULT_C = { c_hero: [0, 0, 1000, 150], c_main: [0, 170, 1000, 680] };
   const DEFAULT_T = { cal: [-380, 0, 360, 460], dash: [0, 0, 620, 300], classes: [0, 320, 620, 140], due: [640, 0, 340, 460] };
   const DEFAULT_S = { kt: [0, 0, 620, 240], cal: [-380, 0, 360, 460], dash: [0, 260, 620, 180], classes: [0, 460, 620, 140], due: [640, 0, 340, 300], ann: [640, 320, 340, 280] };
   const spaceKey = () => "biolawgy_space1_" + (me ? me.id : "");
@@ -413,103 +413,198 @@
 
   // Resources: folders (like Finder) + files. Title = file name.
   const fileIcon = r => r.kind === "folder" ? "📁" : r.kind === "link" ? "🔗" : /\.pdf$/i.test(r.file_name || r.title) ? "📕" : /\.pptx?$/i.test(r.file_name || r.title) ? "📊" : /\.docx?$/i.test(r.file_name || r.title) ? "📘" : /\.(png|jpe?g|gif|webp)$/i.test(r.file_name || r.title) ? "🖼️" : /\.(mp4|mov|webm)$/i.test(r.file_name || r.title) ? "🎬" : "📄";
+  // ---- Resources: a Finder-style file browser. Folders are paths like "Unit 4/Past papers" stored in topic. ----
+  const kindOf = r => r.kind === "folder" ? "Folder" : r.kind === "link" ? "Link" : ((r.file_name || r.title).match(/\.(\w+)$/) || [, "File"])[1].toUpperCase() + (r.kind === "file" ? " file" : "");
+  const parentOf = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+  const baseOf = p => p.slice(p.lastIndexOf("/") + 1);
+  const under = (p, root) => p === root || p.startsWith(root + "/");
   async function paneResources(c, pane, teacher, folder = "") {
     const all = await API.listResources(c.id);
     const others = teacher ? navClasses.filter(k => k.id !== c.id && isTeacherOf(k)) : [];
-    const folders = [...new Set([...all.filter(r => r.kind === "folder").map(r => r.title), ...all.filter(r => r.kind !== "folder" && r.topic).map(r => r.topic)])]
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const here = all.filter(r => r.kind !== "folder" && (r.topic || "") === folder).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+    const items = all.filter(r => r.kind !== "folder");
+    const paths = new Set();
+    const addPath = p => { while (p) { paths.add(p); p = parentOf(p); } };
+    all.forEach(r => addPath(r.kind === "folder" ? r.title : (r.topic || "")));
+    const kids = p => [...paths].filter(x => parentOf(x) === p).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+    const countIn = p => items.filter(r => under(r.topic || "", p)).length;
+    if (folder && !paths.has(folder)) folder = "";
     const base = `#/class/${esc(c.id)}/resources`;
-    const count = f => all.filter(r => r.kind !== "folder" && r.topic === f).length;
-    const draw = q => {
-      q = (q || "").toLowerCase();
-      const fl = folder ? [] : folders.filter(f => !q || f.toLowerCase().includes(q));
-      const fi = q ? all.filter(r => r.kind !== "folder" && r.title.toLowerCase().includes(q) && (folder ? r.topic === folder : true)) : here;
-      document.getElementById("res-list").innerHTML = `
-        ${fl.length ? `<div class="fold-grid">${fl.map(f => `<a class="fold" data-drop="${esc(f)}" href="${base}/${encodeURIComponent(f)}"><span class="fold-ic">📁</span><span class="fold-n">${esc(f)}</span><span class="small muted">${count(f)} item(s)</span></a>`).join("")}</div>` : ""}
-        ${fi.length ? `<div class="card">${fi.map(r => `<div class="res" ${teacher ? `draggable="true" data-id="${esc(r.id)}"` : ""}>
-            <a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener" ${r.url.startsWith("data:") ? `download="${esc(r.file_name || r.title)}"` : ""}><span class="icon">${fileIcon(r)}</span>${esc(r.title)}</a>
-            <span class="row">${q && !folder && r.topic ? `<span class="tag">${esc(r.topic)}</span>` : ""}<span class="small muted">${new Date(r.created_at).toLocaleDateString()}</span>
-            ${teacher ? `<button class="danger" data-del="${esc(r.id)}">Delete</button>` : ""}</span></div>`).join("")}</div>`
-          : (!fl.length ? `<p class="muted">${folder ? "This folder is empty. 文件夹是空的。" : "No resources yet. 还没有资料。"}</p>` : "")}`;
-      if (teacher) bindDrag();
-      document.querySelectorAll("#res-list [data-del]").forEach(b => b.onclick = async () => {
-        if (!confirm("Delete this file?")) return; await API.deleteResource(c.id, b.dataset.del); reload();
-      });
-    };
+    const href = p => p ? `${base}/${encodeURIComponent(p)}` : base;
+    const go = p => { location.hash = href(p).replace(/&amp;/g, "&"); };
+    let mode = localStorage.getItem("biolawgy_fview") || "list", sel = null, q = "";
+    const fdate = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+    const tree = (p, depth) => kids(p).map(k => `<a class="fd-node ${k === folder ? "on" : ""}" data-drop="${esc(k)}" href="${href(k)}" style="padding-left:${.6 + depth * .9}rem">
+        <span class="tw">${kids(k).length ? (under(folder, k) ? "▾" : "▸") : ""}</span>📁 ${esc(baseOf(k))}</a>${under(folder, k) ? tree(k, depth + 1) : ""}`).join("");
+    const crumbs = () => { const segs = folder ? folder.split("/") : []; return [`<a href="${base}" data-drop="">📚 All resources</a>`, ...segs.map((sg, i) => { const p = segs.slice(0, i + 1).join("/"); return `<a href="${href(p)}" data-drop="${esc(p)}">📁 ${esc(sg)}</a>`; })].join(`<span class="sep">›</span>`); };
+
     pane.innerHTML = `
-      <div class="res-bar">
-        <div class="crumbs"><a href="${base}" data-drop="">📚 All resources 全部资料</a>${folder ? ` <span class="muted">›</span> <b>📁 ${esc(folder)}</b>` : ""}</div>
-        <input class="search" id="res-q" placeholder="Search 搜索…">
+      <div class="finder ${mode}">
+        <div class="fd-tool">
+          <div class="fd-nav"><button class="fd-b" id="fd-back" title="Back 后退">‹</button><button class="fd-b" id="fd-fwd" title="Forward 前进">›</button></div>
+          <div class="fd-title">${folder ? esc(baseOf(folder)) : "All resources 全部资料"}</div>
+          <div class="fd-seg"><button data-view="icons" title="Icons 图标">▦</button><button data-view="list" title="List 列表">☰</button></div>
+          ${teacher ? `<button class="fd-b" id="fd-newf" title="New folder 新建文件夹 (⇧⌘N)">📁＋</button>
+            <label class="fd-b" title="Upload files 上传文件">⬆<input type="file" multiple hidden id="fd-up"></label>
+            <button class="fd-b" id="fd-link" title="Add a link 添加链接">🔗</button>
+            <select id="res-target" title="Which classes get new files 发给哪些班级"><option value="one">${esc(c.name)} only 仅本班</option>${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}</select>` : ""}
+          <input class="fd-search" id="fd-q" placeholder="🔍 Search 搜索">
+        </div>
+        <div class="fd-body">
+          <aside class="fd-side"><div class="fd-sh">Resources 资料</div>
+            <a class="fd-node ${folder ? "" : "on"}" data-drop="" href="${base}">📚 All resources</a>${tree("", 1)}</aside>
+          <div class="fd-main fd-list-wrap" id="fd-main" tabindex="0"></div>
+        </div>
+        <div class="fd-path"><span class="crumbs">${crumbs()}</span><span class="small muted" id="fd-count"></span></div>
+        ${teacher ? `<div id="up-prog"></div><p class="error" id="res-err"></p>` : ""}
       </div>
-      ${teacher ? `<div class="card res-tools">
-        <form id="f-up" class="row"><label class="btn" style="margin:0">⬆ Upload files 上传文件<input type="file" name="file" multiple hidden></label>
-          <span class="small muted">to ${folder ? "📁 " + esc(folder) : "All resources"} in</span>
-          <select id="res-target" title="Which classes get this resource 发给哪些班级">
-            <option value="one">${esc(c.name)} only 仅本班</option>
-            ${others.length ? `<option value="all">All my classes 所有班级 (${others.length + 1})</option>` : ""}
-          </select></form>
-        <form id="f-link" class="row"><input name="url" type="url" placeholder="…or paste a link 粘贴链接 https://" required style="flex:1;min-width:200px"><button type="submit" class="ghost">Add link 添加</button></form>
-        ${folder
-          ? `<button class="danger" id="del-folder">Delete folder 删除文件夹</button>`
-          : `<form id="f-folder" class="row"><input name="name" required placeholder="New folder name 新文件夹" style="flex:1;min-width:200px"><button type="submit" class="ghost">📁 New folder 新建</button></form>`}
-        <div id="up-prog"></div>
-        <p class="small muted" style="margin:.3rem 0 0">Tip: drag files onto a folder to move them, or drop files from your computer here. 拖动文件到文件夹。</p>
-        <p class="error" id="res-err"></p></div>` : ""}
-      <div id="res-list"></div>`;
+      <div class="fd-menu" id="fd-menu" hidden></div>`;
+    document.querySelectorAll("body > .fd-menu").forEach(m => m.remove());
+    const main = document.getElementById("fd-main"), menu = document.getElementById("fd-menu");
+    document.body.appendChild(menu);   // outside the zoomed canvas so it sits right under the mouse
+
+    const entries = () => {
+      if (q) return [...[...paths].filter(p => under(p, folder) && p !== folder && baseOf(p).toLowerCase().includes(q)).map(p => ({ folder: p })),
+        ...items.filter(r => under(r.topic || "", folder) && r.title.toLowerCase().includes(q)).map(r => ({ r }))];
+      return [...kids(folder).map(p => ({ folder: p })), ...items.filter(r => (r.topic || "") === folder).sort((x, y) => x.title.localeCompare(y.title, undefined, { numeric: true })).map(r => ({ r }))];
+    };
+    const fRow = p => { const fr = all.find(r => r.kind === "folder" && r.title === p); return { id: "f:" + p, icon: "📁", name: baseOf(p), kind: "Folder", date: fr ? fdate(fr.created_at) : "—", extra: `${countIn(p)} item(s)`, drop: p, where: q ? parentOf(p) : null }; };
+    const iRow = r => ({ id: r.id, icon: fileIcon(r), name: r.title, kind: kindOf(r), date: fdate(r.created_at), url: safeUrl(r.url), dl: r.url.startsWith("data:") ? (r.file_name || r.title) : "", where: q ? (r.topic || "") : null });
+    function draw() {
+      const list = entries().map(e => e.folder !== undefined ? fRow(e.folder) : iRow(e.r));
+      document.getElementById("fd-count").textContent = `${list.length} item(s)`;
+      if (!list.length) { main.innerHTML = `<div class="fd-empty">${q ? "No matches. 没有结果。" : teacher ? "This folder is empty. Drop files here to upload. 文件夹是空的，把文件拖到这里上传。" : "This folder is empty. 文件夹是空的。"}</div>`; return; }
+      const name = x => x.url ? `<a class="fd-name" href="${esc(x.url)}" target="_blank" rel="noopener" ${x.dl ? `download="${esc(x.dl)}"` : ""}>${esc(x.name)}</a>` : `<span class="fd-name">${esc(x.name)}</span>`;
+      const where = x => x.where !== null ? `<div class="fd-where">in ${esc(x.where || "All resources")}</div>` : "";
+      main.innerHTML = mode === "list"
+        ? `<div class="fd-row fd-head"><span>Name 名称</span><span>Date added 日期</span><span>Kind 类型</span></div>` +
+          list.map(x => `<div class="fd-row fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
+            <span class="fd-n"><span class="fd-ic">${x.icon}</span><span>${name(x)}${where(x)}</span></span><span class="fd-d">${x.date}</span><span class="fd-k">${x.kind}${x.extra ? ` · ${x.extra}` : ""}</span></div>`).join("")
+        : `<div class="fd-grid">` + list.map(x => `<div class="fd-cell fd-item ${sel === x.id ? "sel" : ""}" data-id="${esc(x.id)}" ${x.drop !== undefined ? `data-drop="${esc(x.drop)}"` : ""} ${teacher ? `draggable="true"` : ""}>
+            <div class="fd-big">${x.icon}</div>${name(x)}${where(x)}</div>`).join("") + `</div>`;
+      bindItems();
+    }
+    const itemOf = id => id.startsWith("f:") ? { folder: id.slice(2) } : { r: items.find(r => r.id === id) };
+    const open = id => { const it = itemOf(id); if (it.folder !== undefined) go(it.folder); else if (it.r) { const a = document.createElement("a"); a.href = safeUrl(it.r.url); a.target = "_blank"; a.rel = "noopener"; if (it.r.url.startsWith("data:")) a.download = it.r.file_name || it.r.title; document.body.appendChild(a); a.click(); a.remove(); } };
+    const touch = matchMedia("(hover: none)").matches;
+    function bindItems() {
+      main.querySelectorAll(".fd-item").forEach(el => {
+        el.onclick = e => { if (e.target.closest("a.fd-name") && !touch) e.preventDefault(); if (touch) { if (el.dataset.id.startsWith("f:")) open(el.dataset.id); return; } sel = el.dataset.id; main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.remove("sel")); el.classList.add("sel"); main.focus(); };
+        el.ondblclick = e => { e.preventDefault(); open(el.dataset.id); };
+        el.oncontextmenu = e => { e.preventDefault(); sel = el.dataset.id; draw(); showMenu(e, el.dataset.id); };
+      });
+      if (teacher) bindDrag();
+    }
+
+    // ---- teacher actions ----
+    const err = document.getElementById("res-err");
+    const fail = x => { if (err) err.textContent = x.message; else toast(x.message); };
+    const folderRows = p => all.filter(r => r.kind === "folder" && under(r.title, p));
+    async function movePath(p, np) {   // move or rename a folder and everything inside it
+      if (np === p) return; if (under(np, p)) throw new Error("A folder cannot go inside itself. 不能放进自己里面。");
+      if (paths.has(np)) throw new Error("A folder with that name is already there. 已有同名文件夹。");
+      const rep = x => np + x.slice(p.length);
+      const hadRow = all.some(r => r.kind === "folder" && r.title === p);
+      const fr = folderRows(p).map(r => [r.id, rep(r.title)]), ir = items.filter(r => under(r.topic || "", p)).map(r => [r.id, rep(r.topic)]);
+      for (const [id, t] of fr) await API.renameResource(c.id, id, t);
+      if (!hadRow) await API.addFolder(c.id, np);
+      for (const [id, t] of ir) await API.moveResource(c.id, id, t);
+    }
+    async function moveTo(id, dest) {
+      const it = itemOf(id);
+      if (it.folder !== undefined) await movePath(it.folder, (dest ? dest + "/" : "") + baseOf(it.folder));
+      else if (it.r && (it.r.topic || "") !== dest) await API.moveResource(c.id, it.r.id, dest);
+    }
+    async function del(id) {
+      const it = itemOf(id);
+      if (it.folder !== undefined) {
+        const n = countIn(it.folder);
+        if (!confirm(`Delete folder "${baseOf(it.folder)}"${n ? ` and the ${n} file(s) inside it` : ""}? This cannot be undone.\n删除文件夹？无法恢复。`)) return;
+        for (const r of [...items.filter(r => under(r.topic || "", it.folder)), ...folderRows(it.folder)]) await API.deleteResource(c.id, r.id);
+        if (under(folder, it.folder)) folder = parentOf(it.folder);
+      } else { if (!confirm(`Delete "${it.r.title}"? This cannot be undone. 删除？无法恢复。`)) return; await API.deleteResource(c.id, it.r.id); }
+      toast("Deleted 已删除"); go(folder); reload();
+    }
+    async function rename(id) {
+      const it = itemOf(id), old = it.folder !== undefined ? baseOf(it.folder) : it.r.title;
+      const n = (prompt("New name 新名称:", old) || "").trim(); if (!n || n === old) return;
+      if (it.folder !== undefined) { if (n.includes("/")) return fail(new Error("Folder names cannot contain / 名称不能含 /")); await movePath(it.folder, (parentOf(it.folder) ? parentOf(it.folder) + "/" : "") + n); }
+      else await API.renameResource(c.id, it.r.id, n);
+      toast("Renamed 已重命名"); reload();
+    }
+    async function newFolder() {
+      const n = (prompt("New folder name 新文件夹名称:", "untitled folder") || "").trim(); if (!n) return;
+      if (n.includes("/")) return fail(new Error("Folder names cannot contain / 名称不能含 /"));
+      const p = (folder ? folder + "/" : "") + n; if (paths.has(p)) return fail(new Error("That folder already exists. 文件夹已存在。"));
+      await API.addFolder(c.id, p); toast("Folder created 已创建"); reload();
+    }
+    const also = () => { const t = document.getElementById("res-target"); return t && t.value === "all" ? others.map(o => o.id) : []; };
+    async function upload(files, dest) {
+      const box = document.getElementById("up-prog"); if (err) err.textContent = "";
+      box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
+      try {
+        for (const [i, f] of files.entries()) {
+          const set = p => { document.getElementById("upb" + i).style.width = Math.round(p * 100) + "%"; document.getElementById("upp" + i).textContent = Math.round(p * 100) + "%"; };
+          set(0); await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set, also: also() });
+          set(1); document.getElementById("upp" + i).textContent = "✓ done 完成";
+        }
+        toast("Uploaded 已上传"); setTimeout(reload, 600);
+      } catch (x) { fail(x); }
+    }
+    async function addLink() {
+      const url = (prompt("Paste a link 粘贴链接 (https://…)") || "").trim(); if (!url) return;
+      if (!/^https?:\/\//i.test(url)) return fail(new Error("Links must start with https:// 链接需以 https:// 开头"));
+      let name = url; try { const u = new URL(url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
+      const a = also(); await API.addResource(c.id, { title: name, topic: folder, url, also: a }); toast(a.length ? `Link added to ${a.length + 1} classes` : "Link added 已添加"); reload();
+    }
     function bindDrag() {
-      pane.querySelectorAll(".res[draggable]").forEach(el => {
+      pane.querySelectorAll(".fd-item[draggable]").forEach(el => {
         el.ondragstart = e => { e.dataTransfer.setData("text/res-id", el.dataset.id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); };
         el.ondragend = () => el.classList.remove("dragging");
       });
       pane.querySelectorAll("[data-drop]").forEach(t => {
         const dest = t.dataset.drop;
-        t.ondragover = e => { if (dest === folder && !e.dataTransfer.types.includes("Files")) return; e.preventDefault(); e.stopPropagation(); t.classList.add("drop-on"); };
+        t.ondragover = e => { e.preventDefault(); e.stopPropagation(); t.classList.add("drop-on"); };
         t.ondragleave = () => t.classList.remove("drop-on");
         t.ondrop = async e => {
           e.preventDefault(); e.stopPropagation(); t.classList.remove("drop-on");
           const id = e.dataTransfer.getData("text/res-id");
-          if (id) { await API.moveResource(c.id, id, dest); toast(`Moved to ${dest || "All resources"} 已移动`); reload(); }
-          else if (e.dataTransfer.files.length) upload([...e.dataTransfer.files], dest);
+          try {
+            if (id) { if (id === "f:" + dest) return; await moveTo(id, dest); toast(`Moved to ${dest ? baseOf(dest) : "All resources"} 已移动`); reload(); }
+            else if (e.dataTransfer.files.length) upload([...e.dataTransfer.files], dest);
+          } catch (x) { fail(x); }
         };
       });
     }
-    const also = () => document.getElementById("res-target").value === "all" ? others.map(o => o.id) : [];
-    async function upload(files, dest) {
-      const box = document.getElementById("up-prog"); err.textContent = "";
-      box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
-      try {
-        for (const [i, f] of files.entries()) {
-          const set = p => { document.getElementById("upb" + i).style.width = Math.round(p * 100) + "%"; document.getElementById("upp" + i).textContent = Math.round(p * 100) + "%"; };
-          set(0);
-          await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set, also: also() });
-          set(1); document.getElementById("upp" + i).textContent = "✓ done 完成";
-        }
-        toast("Uploaded 已上传"); setTimeout(reload, 600);
-      } catch (x) { err.textContent = x.message; }
+    function showMenu(e, id) {
+      const opts = id ? [["Open 打开", () => open(id)], ...(teacher ? [["Rename 重命名", () => rename(id)], ["Delete 删除", () => del(id), "danger"]] : [])]
+        : teacher ? [["New folder 新建文件夹", newFolder], ["Upload files 上传文件", () => document.getElementById("fd-up").click()], ["Add link 添加链接", addLink]] : [];
+      if (!opts.length) return;
+      menu.innerHTML = opts.map((o, i) => `<button data-i="${i}" class="${o[2] || ""}">${o[0]}</button>`).join("");
+      menu.hidden = false; menu.style.left = Math.min(e.clientX, innerWidth - 200) + "px"; menu.style.top = Math.min(e.clientY, innerHeight - 160) + "px";
+      menu.querySelectorAll("button").forEach(b => b.onclick = async () => { menu.hidden = true; try { await opts[+b.dataset.i][1](); } catch (x) { fail(x); } });
     }
-    draw("");
-    document.getElementById("res-q").addEventListener("input", e => draw(e.target.value));
-    if (!teacher) return;
-    const err = document.getElementById("res-err");
-    const up = document.querySelector("#f-up input");
-    up.onchange = () => { const files = [...up.files]; if (files.length) upload(files, folder); };
-    pane.ondragover = e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); pane.classList.add("drop-zone"); } };
-    pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove("drop-zone"); };
-    pane.ondrop = e => { pane.classList.remove("drop-zone"); if (e.dataTransfer.files.length) { e.preventDefault(); upload([...e.dataTransfer.files], folder); } };
-    onSubmit(document.getElementById("f-link"), async d => {
-      let name = d.url; try { const u = new URL(d.url); name = decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname); } catch {}
-      const a = also(); await API.addResource(c.id, { title: name, topic: folder, url: d.url, also: a }); toast(a.length ? `Link added to ${a.length + 1} classes 已添加到所有班级` : "Link added"); reload();
+    document.addEventListener("pointerdown", ev => { if (!menu.contains(ev.target)) menu.hidden = true; }, { capture: true });
+
+    // ---- wire up ----
+    draw();
+    document.getElementById("fd-back").onclick = () => history.back();
+    document.getElementById("fd-fwd").onclick = () => history.forward();
+    pane.querySelectorAll("[data-view]").forEach(b => { b.classList.toggle("on", b.dataset.view === mode); b.onclick = () => { mode = b.dataset.view; localStorage.setItem("biolawgy_fview", mode); pane.querySelector(".finder").className = "finder " + mode; pane.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b)); draw(); }; });
+    document.getElementById("fd-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); draw(); });
+    main.addEventListener("click", e => { if (e.target === main || e.target.classList.contains("fd-grid")) { sel = null; main.querySelectorAll(".fd-item.sel").forEach(x => x.classList.remove("sel")); } });
+    main.addEventListener("contextmenu", e => { if (e.target.closest(".fd-item")) return; e.preventDefault(); showMenu(e, null); });
+    main.addEventListener("keydown", e => {
+      if (e.key === "Enter" && sel) { e.preventDefault(); open(sel); }
+      if (teacher && sel && (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); del(sel).catch(fail); }
     });
-    const ff = document.getElementById("f-folder");
-    if (ff) onSubmit(ff, async d => { const n = d.name.trim(); if (folders.includes(n)) throw new Error("That folder already exists."); await API.addFolder(c.id, n); toast("Folder created 已创建"); location.hash = `#/class/${c.id}/resources/${encodeURIComponent(n)}`; });
-    const df = document.getElementById("del-folder");
-    if (df) df.onclick = async () => {
-      const inside = all.filter(r => r.topic === folder || (r.kind === "folder" && r.title === folder));
-      if (!confirm(`Delete folder "${folder}" and its ${inside.filter(r => r.kind !== "folder").length} file(s)? This cannot be undone.`)) return;
-      for (const r of inside) await API.deleteResource(c.id, r.id);
-      location.hash = `#/class/${c.id}/resources`;
-    };
+    if (!teacher) return;
+    main.dataset.drop = folder;   // drop files from your Mac onto empty space = upload here
+    bindDrag();
+    document.getElementById("fd-newf").onclick = () => newFolder().catch(fail);
+    document.getElementById("fd-link").onclick = () => addLink().catch(fail);
+    const up = document.getElementById("fd-up"); up.onchange = () => { const f = [...up.files]; if (f.length) upload(f, folder); };
+    pane.addEventListener("keydown", e => { if (e.key.toLowerCase() === "n" && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); newFolder().catch(fail); } });
   }
 
   const fmtDue = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
