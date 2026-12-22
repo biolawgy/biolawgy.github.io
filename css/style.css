@@ -426,3 +426,4 @@ body.in-space #bg-chip { bottom: 80px; }
 .fd-ghost { position: fixed; top: -100px; left: 0; padding: .35rem .7rem; border-radius: 8px; background: #0a64d8; color: #fff; font-weight: 700; font-size: .85rem; }
 .fd-selbtn { display: none; } .fd-selbtn.on { background: #0a64d8; }
 @media (hover: none) { .fd-selbtn { display: inline-grid; } }
+.finder .fd-item.sel, .finder .fd-item.sel:hover, .finder.list .fd-item.sel:nth-child(even) { background: #0a64d8; }
