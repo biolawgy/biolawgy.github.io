@@ -45,7 +45,8 @@
   }
 
   // ------------------------------------------------------------- router
-  async function route() {
+  async function route() { Busy.start(); try { await routePage(); } finally { Busy.stop(); } }
+  async function routePage() {
     try {
       document.body.classList.remove("in-space");
       me = await API.currentUser();

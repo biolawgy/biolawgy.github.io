@@ -261,20 +261,22 @@
   const backend = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? SupabaseBackend() : DemoBackend();
 
   // Thin progress bar at the bottom of the page: shows while any request to the server is running.
+  // One bar per user action: requests that follow each other closely (e.g. moving 10 files) count as one job.
   const Busy = (() => {
-    let n = 0, pct = 0, timer = null, hideT = null, el = null;
+    let n = 0, total = 0, done = 0, pct = 0, timer = null, endT = null, hideT = null, el = null;
     const bar = () => el || (el = Object.assign(document.body.appendChild(document.createElement("div")), { id: "busy-bar" }));
-    const set = v => { pct = v; bar().style.transform = `scaleX(${v / 100})`; };
+    const set = v => { pct = Math.max(pct, Math.min(v, 100)); bar().style.transform = `scaleX(${pct / 100})`; };
+    const finish = () => { clearInterval(timer); timer = null; set(100); const b = bar(); b.classList.add("done");
+      hideT = setTimeout(() => { b.classList.remove("on", "done"); pct = 0; total = done = 0; b.style.transform = "scaleX(0)"; }, 450); };
     return {
       start() {
-        n++; if (n > 1) return; clearTimeout(hideT); const b = bar(); b.classList.remove("done"); b.classList.add("on");
-        if (pct >= 100 || pct === 0) set(8);
-        clearInterval(timer); timer = setInterval(() => set(pct + (92 - pct) * .08), 200);   // creeps towards 92% until finished
+        n++; total++; clearTimeout(endT);
+        if (!timer) { clearTimeout(hideT); const b = bar(); b.classList.remove("done"); b.classList.add("on"); pct = 0; set(6);
+          timer = setInterval(() => set(pct + (Math.max(90 * done / total, pct) + 4 - pct) * .1 + .15), 200); }
       },
       stop() {
-        n = Math.max(0, n - 1); if (n) return;
-        clearInterval(timer); set(100); const b = bar(); b.classList.add("done");
-        hideT = setTimeout(() => { b.classList.remove("on", "done"); pct = 0; b.style.transform = "scaleX(0)"; }, 450);
+        n = Math.max(0, n - 1); done++; set(90 * done / total);
+        if (!n) endT = setTimeout(finish, 450);   // wait briefly in case the same action sends another request
       }
     };
   })();
