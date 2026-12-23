@@ -436,7 +436,7 @@
     const href = p => p ? `${base}/${encodeURIComponent(p)}` : base;
     const go = p => { location.hash = href(p).replace(/&amp;/g, "&"); };
     let mode = localStorage.getItem("biolawgy_fview") || "list", q = "";
-    const sel = new Set(); let anchor = null;   // multi-select like Finder
+    const sel = new Set(); let anchor = null, cursor = null;   // multi-select like Finder
     const fdate = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
     const tree = (p, depth) => kids(p).map(k => `<a class="fd-node ${k === folder ? "on" : ""}" data-drop="${esc(k)}" href="${href(k)}" style="padding-left:${.6 + depth * .9}rem">
@@ -504,7 +504,7 @@
           if (e.shiftKey && anchor && ids.includes(anchor)) { const [a, b] = [ids.indexOf(anchor), ids.indexOf(id)].sort((x, y) => x - y); if (!(e.metaKey || e.ctrlKey)) sel.clear(); ids.slice(a, b + 1).forEach(x => sel.add(x)); }
           else if (e.metaKey || e.ctrlKey || (touch && selecting)) { sel.has(id) ? sel.delete(id) : sel.add(id); anchor = id; }
           else { sel.clear(); sel.add(id); anchor = id; }
-          paintSel(); main.focus();
+          cursor = id; paintSel(); main.focus();
         };
         el.ondblclick = e => { e.preventDefault(); open(el.dataset.id); };
         el.oncontextmenu = e => { e.preventDefault(); if (!sel.has(el.dataset.id)) { sel.clear(); sel.add(el.dataset.id); anchor = el.dataset.id; paintSel(); } showMenu(e, el.dataset.id); };
@@ -679,6 +679,21 @@
     main.addEventListener("contextmenu", e => { if (e.target.closest(".fd-item")) return; e.preventDefault(); showMenu(e, null); });
     main.addEventListener("keydown", e => {
       if (e.key === "Enter" && sel.size === 1) { e.preventDefault(); open([...sel][0]); }
+      // arrow keys like Finder: ↑↓ move, Shift extends, ⌘↓ opens, ⌘↑ goes up a folder
+      if (e.key === "ArrowUp" && e.metaKey) { e.preventDefault(); if (folder) go(parentOf(folder)); return; }
+      if (e.key === "ArrowDown" && e.metaKey) { e.preventDefault(); if (sel.size === 1) open([...sel][0]); return; }
+      const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: mode === "icons" ? 1 : 0, ArrowLeft: mode === "icons" ? -1 : 0 }[e.key];
+      if (step !== undefined) {
+        e.preventDefault(); if (!step) return;
+        const els = [...main.querySelectorAll(".fd-item")], ids = els.map(x => x.dataset.id); if (!ids.length) return;
+        let per = 1;
+        if (mode === "icons" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { const top0 = els[0].offsetTop; per = Math.max(1, els.filter(x => x.offsetTop === top0).length); }
+        const cur = cursor && ids.includes(cursor) ? ids.indexOf(cursor) : (step > 0 ? -1 : ids.length);
+        const ni = Math.max(0, Math.min(ids.length - 1, cur + step * per)); cursor = ids[ni];
+        if (e.shiftKey) { if (!anchor || !ids.includes(anchor)) anchor = ids[Math.max(0, cur)] || cursor; const [a, b] = [ids.indexOf(anchor), ni].sort((x, y) => x - y); sel.clear(); ids.slice(a, b + 1).forEach(x => sel.add(x)); }
+        else { sel.clear(); sel.add(cursor); anchor = cursor; }
+        paintSel(); els[ni].scrollIntoView({ block: "nearest" });
+      }
       if (e.key.toLowerCase() === "a" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); main.querySelectorAll(".fd-item").forEach(x => sel.add(x.dataset.id)); paintSel(); }
       if (e.key === "Escape") { sel.clear(); paintSel(); }
       if (teacher && sel.size && (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); del([...sel]).catch(fail); }
