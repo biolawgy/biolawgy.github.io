@@ -258,5 +258,31 @@
     };
   }
 
-  window.API = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? SupabaseBackend() : DemoBackend();
+  const backend = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? SupabaseBackend() : DemoBackend();
+
+  // Thin progress bar at the bottom of the page: shows while any request to the server is running.
+  const Busy = (() => {
+    let n = 0, pct = 0, timer = null, hideT = null, el = null;
+    const bar = () => el || (el = Object.assign(document.body.appendChild(document.createElement("div")), { id: "busy-bar" }));
+    const set = v => { pct = v; bar().style.transform = `scaleX(${v / 100})`; };
+    return {
+      start() {
+        n++; if (n > 1) return; clearTimeout(hideT); const b = bar(); b.classList.remove("done"); b.classList.add("on");
+        if (pct >= 100 || pct === 0) set(8);
+        clearInterval(timer); timer = setInterval(() => set(pct + (92 - pct) * .08), 200);   // creeps towards 92% until finished
+      },
+      stop() {
+        n = Math.max(0, n - 1); if (n) return;
+        clearInterval(timer); set(100); const b = bar(); b.classList.add("done");
+        hideT = setTimeout(() => { b.classList.remove("on", "done"); pct = 0; b.style.transform = "scaleX(0)"; }, 450);
+      }
+    };
+  })();
+  window.Busy = Busy;
+  window.API = new Proxy(backend, {
+    get(t, k) {
+      const v = t[k]; if (typeof v !== "function") return v;
+      return (...a) => { Busy.start(); let r; try { r = v.apply(t, a); } catch (e) { Busy.stop(); throw e; } return Promise.resolve(r).finally(() => Busy.stop()); };
+    }
+  });
 })();

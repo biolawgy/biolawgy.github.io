@@ -427,3 +427,7 @@ body.in-space #bg-chip { bottom: 80px; }
 .fd-selbtn { display: none; } .fd-selbtn.on { background: #0a64d8; }
 @media (hover: none) { .fd-selbtn { display: inline-grid; } }
 .finder .fd-item.sel, .finder .fd-item.sel:hover, .finder.list .fd-item.sel:nth-child(even) { background: #0a64d8; }
+/* thin, quiet progress bar at the bottom while the site is working */
+#busy-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; z-index: 1000; pointer-events: none; transform-origin: 0 50%; transform: scaleX(0);
+  background: linear-gradient(90deg, #30d158, #64d2ff, #5e5ce6); box-shadow: 0 0 8px rgba(100,210,255,.7); opacity: 0; transition: transform .2s ease-out, opacity .3s; }
+#busy-bar.on { opacity: 1; } #busy-bar.done { opacity: 0; transition: transform .2s ease-out, opacity .4s .15s; }
