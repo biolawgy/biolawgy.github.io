@@ -573,15 +573,19 @@
       await API.addFolder(c.id, p); for (const k of also()) await API.addFolder(k, p); toast("Folder created 已创建"); reload();
     }
     const also = () => { const t = document.getElementById("res-target"); return t && t.value === "all" ? others.map(o => o.id) : sharedWith(folder).map(o => o.id); };
-    async function upload(files, dest) {
+    async function upload(files, dest) {   // one combined progress bar for the whole batch, weighted by file size
       const box = document.getElementById("up-prog"); if (err) err.textContent = "";
-      box.innerHTML = files.map((f, i) => `<div class="up-row"><span class="up-n">${esc(f.name)}</span><span class="up-bar"><i id="upb${i}"></i></span><span class="up-p small" id="upp${i}">waiting 等待</span></div>`).join("");
+      const total = files.reduce((n, f) => n + (f.size || 1), 0); let doneBytes = 0;
+      box.innerHTML = `<div class="up-row"><span class="up-n" id="up-n"></span><span class="up-bar"><i id="upb"></i></span><span class="up-p small" id="upp">0%</span></div>`;
+      const show = (i, frac) => { const p = Math.round((doneBytes + frac * (files[i].size || 1)) / total * 100);
+        document.getElementById("upb").style.width = p + "%"; document.getElementById("upp").textContent = p + "%";
+        document.getElementById("up-n").textContent = files.length > 1 ? `Uploading ${i + 1} of ${files.length} 上传中` : `Uploading ${files[i].name}`; };
       try {
         for (const [i, f] of files.entries()) {
-          const set = p => { document.getElementById("upb" + i).style.width = Math.round(p * 100) + "%"; document.getElementById("upp" + i).textContent = Math.round(p * 100) + "%"; };
-          set(0); await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: set, also: also() });
-          set(1); document.getElementById("upp" + i).textContent = "✓ done 完成";
+          show(i, 0); await API.addResource(c.id, { title: f.name, topic: dest, file: f, onProgress: p => show(i, p), also: also() });
+          doneBytes += f.size || 1; show(i, 0);
         }
+        document.getElementById("up-n").textContent = `✓ ${files.length} file(s) uploaded 已上传`;
         toast("Uploaded 已上传"); setTimeout(reload, 600);
       } catch (x) { fail(x); }
     }
