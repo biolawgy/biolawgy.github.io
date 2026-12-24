@@ -124,7 +124,7 @@
       async addSlot(cid, slot) { mustTeach(cid); db.timetable.push({ id: uid(), class_id: cid, ...slot }); save(); },
       async deleteSlot(cid, id) { mustTeach(cid); db.timetable = db.timetable.filter(t => t.id !== id); save(); },
 
-      async listResources(cid) { return db.resources.filter(r => r.class_id === cid).sort(byDate); },
+      async listResources(cid) { return db.resources.filter(r => r.class_id === cid).sort(byDate).map(r => ({ ...r })); },
       async addResource(cid, { title, topic, url, file, onProgress, also = [] }) {
         mustTeach(cid); also.forEach(mustTeach);
         let kind = "link", link = url;
@@ -247,10 +247,12 @@
       async addDeadline(cid, { title, details, due_at }) { ok(await sb.from("deadlines").insert({ class_id: cid, title, details, due_at })); },
       async deleteDeadline(cid, id) { ok(await sb.from("deadlines").delete().eq("id", id)); },
       async copyResources(cid, rows) { if (rows.length) ok(await sb.from("resources").insert(rows.map(r => ({ class_id: cid, title: r.title, topic: r.topic || "", kind: r.kind, url: r.url || "", path: r.path || null, file_name: r.file_name || null })))); },
-      async renameResource(cid, id, title) { ok(await sb.from("resources").update({ title }).eq("id", id)); },
-      async moveResource(cid, id, topic) { ok(await sb.from("resources").update({ topic }).eq("id", id)); },
+      async renameResource(cid, id, title) { const d = ok(await sb.from("resources").update({ title }).eq("id", id).select("id")); if (!d || !d.length) throw new Error("Could not rename (no permission, or it was already changed). Please refresh. 无法重命名，请刷新。"); },
+      async moveResource(cid, id, topic) { const d = ok(await sb.from("resources").update({ topic }).eq("id", id).select("id")); if (!d || !d.length) throw new Error("Could not move (no permission, or it was already changed). Please refresh. 无法移动，请刷新。"); },
       async deleteResource(cid, id) {
-        const r = ok(await sb.from("resources").select("path").eq("id", id).single());
+        const { data: r, error } = await sb.from("resources").select("path").eq("id", id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!r) return;   // already deleted (e.g. it was inside a folder deleted in the same go)
         ok(await sb.from("resources").delete().eq("id", id));
         // the same file can be shared by several classes: only remove it when no class uses it
         if (r.path) { const { data } = await sb.from("resources").select("id").eq("path", r.path).limit(1); if (!data || !data.length) await sb.storage.from("resources").remove([r.path]); }
